@@ -146,7 +146,7 @@ string ordinal (int n);
 string identify(mixed arg);
 
 // File: json.c
-mixed json_decode(string str);
+mixed json_decode(mixed text);
 varargs string json_encode(mixed value, mixed* pointers);
 
 // File: lpml.c
