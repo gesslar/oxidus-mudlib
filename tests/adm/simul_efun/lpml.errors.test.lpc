@@ -17,13 +17,22 @@ void setup() {
       ASSERT_NE(0, catch(lpml_decode("\"foo")));
     }),
     test("unterminated object", function() {
-      ASSERT_NE(0, catch(lpml_decode("{ a: 1")));
+      mixed err = catch(lpml_decode("{ a: 1"));
+
+      ASSERT_EQ("*Unexpected end of data @ line 1 char 7\n", stringp(err) ? err[0..strsrch(err, "\n")] : err);
     }),
     test("unterminated array", function() {
-      ASSERT_NE(0, catch(lpml_decode("[1, 2")));
+      mixed err = catch(lpml_decode("[1, 2"));
+
+      ASSERT_EQ("*Unexpected end of data @ line 1 char 6\n", stringp(err) ? err[0..strsrch(err, "\n")] : err);
     }),
     test("unterminated multi-line comment", function() {
       ASSERT_NE(0, catch(lpml_decode("/* unfinished")));
+    }),
+    test("key with no value at end of input", function() {
+      mixed err = catch(lpml_decode("{\"a\""));
+
+      ASSERT_EQ("*Unexpected end of data @ line 1 char 5\n", stringp(err) ? err[0..strsrch(err, "\n")] : err);
     }),
     test("missing colon between key and value", function() {
       ASSERT_NE(0, catch(lpml_decode("{ a 1 }")));

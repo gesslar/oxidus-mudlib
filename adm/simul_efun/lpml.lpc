@@ -243,8 +243,13 @@ private varargs int lpml_decode_parse_at_token(mixed* parse, string token, int s
  * Raises a parse error with the specified message and character.
  */
 private varargs void lpml_decode_parse_error(mixed* parse, string msg, int ch) {
-  if(!nullp(ch))
-    msg = sprintf("%s, '%c'", msg, ch);
+  // A 0 byte is the end of the input, never a character to quote
+  if(!nullp(ch)) {
+    if(ch == 0)
+      msg = "Unexpected end of data";
+    else
+      msg = sprintf("%s, '%c'", msg, ch);
+  }
 
   msg = sprintf("%s @ line %d char %d\n'%s'\n",
     msg,
