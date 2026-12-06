@@ -162,9 +162,14 @@ mixed *prandom_float(mixed seed, float size) {
   // Update state
   seed = ({ s1, s0 });
 
+  // Take the top 53 bits of the non-negative sum, the precision of a float,
+  // and scale them to a fraction in [0, 1)
+  int bits = ((s1 + s0) & MAX_INT) >> 10;
+  float fraction = to_float(bits) / 9007199254740992.0;
+
   // Return the updated state and random float result
   result[0] = seed;
-  result[1] = (to_float((s1 + s0) % to_int(size)) * (size / to_int(size)));
+  result[1] = fraction * size;
 
   return result;
 }
