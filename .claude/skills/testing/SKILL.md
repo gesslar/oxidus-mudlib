@@ -141,6 +141,14 @@ Located at `/tests/<area>/runner.lpc`. The runner globs `__DIR__/*.test.lpc`, cl
 | `runtests` | Walks `/tests/` recursively and invokes every `runner.lpc` found. |
 | `runtests <area>` | Invokes `/tests/<area>/runner` directly. Example: `runtests adm/simul_efun`. |
 
+Both routes run the same sweep, `TEST_D->sweep(area)` ([adm/daemons/test.lpc](adm/daemons/test.lpc)), which returns `([ "passed", "failed", "pending", "stopped" ])` totals.
+
+### Headless (no MUD session)
+
+`adm/dist/test [<area>]` boots the driver with `-ftest[:<area>]`. The master's `flag()` fires the sweep, output goes to stdout, and the driver exits `0` when everything passed, `255` otherwise. It copies the config without its port lines, so it opens no listener and can run beside a live MUD. `DRIVER` and `CONFIG` override the binary and config (default `adm/dist/bin/driver`, `adm/dist/config.mud`).
+
+The flag runs after preload but before the event loop, so the sweep is fired, not awaited — everything async resumes once `flag()` returns. A test boot writes no game state, since it shares `data/` with the live game. The script swaps the config's global include for `<test_boot.h>`, which defines `__TEST_BOOT__` before the master compiles, so `master()->query_test_boot()` is 1 from the start of preload (`flag()` runs too late to say so). `save_data()` returns 0 for the whole boot, and the exit is `efun::shutdown()`, skipping the override's `SIG_SYS_SHUTDOWN`/`PERSIST_D` pass. `lpcc` cannot run tests: it never enters the event loop, so nothing awaited ever resumes.
+
 Output uses raw ANSI (green ✔ for passing files, red ✘ for failures) so it works in non-interactive contexts (boot, cron) where `tell()` has no target.
 
 ## Sad-Path Testing

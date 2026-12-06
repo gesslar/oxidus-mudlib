@@ -26,6 +26,8 @@ private nosave nomask int lpcshell = 0;
 
 /* Functions */
 
+private async void run_flag_tests(string area);
+
 private nosave mapping errors = ([]);
 // Deadline timestamp (epoch seconds) until which caught errors are suppressed
 // in error_handler(). 0 means inactive. Auto-expires so a crashed/missing
@@ -62,6 +64,24 @@ void clear_test_mode() {
   testing_in_progress = 0;
 }
 
+// Set for the whole of a headless test boot, from before preload: adm/dist/test
+// swaps the global include for <test_boot.h>, which defines __TEST_BOOT__.
+// Unlike testing_in_progress, which brackets an in-game runtests sweep too,
+// this means the driver itself was started to run tests.
+#ifdef __TEST_BOOT__
+private nosave nomask int test_boot = 1;
+#else
+private nosave nomask int test_boot = 0;
+#endif
+
+/**
+ * @returns {int} 1 if the driver was booted with -ftest to run the tests
+ *  headless; persistent objects skip saving for the whole boot.
+ */
+public int query_test_boot() {
+  return test_boot;
+}
+
 /**
  * @returns {int} 1 if test-mode error suppression is currently active.
  */
@@ -81,9 +101,48 @@ void create() {
 void flag(string str) {
   if(str == "builddocs") {
     call_out((: shutdown, SYS_SHUTDOWN :), 10);
+  } else if(str == "test" || str[0..4] == "test:") {
+    // Fired, not awaited: the driver calls flag() before it enters the event
+    // loop, so nothing the sweep awaits can resume until this returns.
+    run_flag_tests(str == "test" ? 0 : str[5..]);
   } else {
     debug_message("Unknown flag: " + str);
   }
+}
+
+/**
+ * Runs the test sweep for the -ftest[:area] driver flag and shuts the driver
+ * down with the result: 0 when everything passed, -1 when anything failed or
+ * the sweep itself errored.
+ *
+ * Shuts down through efun::shutdown() directly, skipping the override's
+ * SIG_SYS_SHUTDOWN and PERSIST_D pass, so a test boot never writes game state
+ * on its way out.
+ *
+ * @param {string} [area] - An area under /tests/, or 0 for all of them.
+ */
+private async void run_flag_tests(string area) {
+  mapping totals;
+  mixed err = acatch(totals = await TEST_D->sweep(area));
+
+  if(err)
+    efun::debug_message(sprintf("Test sweep failed: %O", err));
+
+  efun::shutdown(err || totals.failed ? -1 : 0);
+}
+
+/**
+ * Writes headless test output to the driver's stdout, without the timestamp
+ * and debug.log copy the debug_message() override adds. Only TEST_D may call
+ * it; only the simul_efun object and the master may reach efun::.
+ *
+ * @param {string} text - The text to write.
+ */
+public void test_stdout(string text) {
+  if(previous_object() != find_object(TEST_D))
+    return;
+
+  efun::debug_message(chop(text, "\n", -1));
 }
 
 protected object connect(int _port) {
