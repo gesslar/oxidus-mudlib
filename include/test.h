@@ -10,8 +10,8 @@
 #define OUTPUT(x) SAFE(write(catch(error(x)));)
 #define WHERE __FILE__ + ":" + __LINE__
 
-#define ASSERT(x) if (CLEAR_ERROR && !(x)) { OUTPUT(WHERE + ", Check failed.\n"); }
-#define ASSERT2(x, r) if (CLEAR_ERROR && !(x)) { OUTPUT(WHERE + ", Check failed: " + r + ".\n"); }
+#define ASSERT(x) do { CLEAR_ERROR; _assert(!!(x), WHERE); } while (0)
+#define ASSERT2(x, r) do { CLEAR_ERROR; _assert(!!(x), WHERE + "\n" + (r)); } while (0)
 #define ASSERT_EQ(x, y) do { CLEAR_ERROR; _assert_eq((x), (y), WHERE); } while (0)
 #define ASSERT_NE(x, y) do { CLEAR_ERROR; _assert_ne((x), (y), WHERE); } while (0)
 

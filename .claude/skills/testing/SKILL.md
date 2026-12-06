@@ -90,14 +90,14 @@ Suites are registered in `setup()` via `describe(description, tests)` where `tes
 
 | Macro | Behaviour |
 |---|---|
-| `ASSERT(x)` | Passes if `x` is truthy. Writes failure message to current player. |
-| `ASSERT2(x, reason)` | Same as `ASSERT` with custom failure reason. |
+| `ASSERT(x)` | Throws (caught by runner) unless `x` is truthy. |
+| `ASSERT2(x, reason)` | Same as `ASSERT`, with `reason` added to the failure. |
 | `ASSERT_EQ(expected, actual)` | Throws on mismatch (caught by runner). Uses `same()` — deep equality for arrays, mappings, buffers, primitives. |
 | `ASSERT_NE(expected, actual)` | Throws if values are equal. |
 
 `ASSERT_EQ` and `ASSERT_NE` are the right tools 95% of the time — they include `__FILE__:__LINE__` and a `Expected: ... Got: ...` diff in the failure.
 
-`ASSERT` and `ASSERT2` are older, write-based forms that don't throw — prefer the `ASSERT_EQ`/`ASSERT_NE` form.
+All four fail the test the same way. Prefer `ASSERT_EQ`/`ASSERT_NE` where there is a value to compare: a bare `ASSERT` can only report the line, not what it got.
 
 ## How `same()` Compares Values
 
