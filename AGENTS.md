@@ -474,11 +474,6 @@ classes require `inherit`. For shared constants, expose a daemon getter.
 ## Git Workflow
 
 - Main branch: `main`
-- This repo is **Graphite-managed** (`.git/.graphite_repo_config` exists). Use
-  `gt` verbs — `gt submit`, `gt checkout`, `gt restack`, `gt modify`, `gt absorb`
-  — for anything touching branches, stacks, or PRs. Never `git push` a stack
-  branch; it desyncs Graphite's tracking pointer and causes phantom restack
-  conflicts.
 - Oxidus is the OSS source of truth. Fixes flow outward to downstream copies,
   never inward.
 
