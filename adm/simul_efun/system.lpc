@@ -327,13 +327,13 @@ private int _feedback(string type, mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The confirmation message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The confirmation message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
@@ -353,13 +353,13 @@ varargs int _ok(mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The error message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The error message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
@@ -379,13 +379,13 @@ varargs int _error(mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The warning message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The warning message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
@@ -405,13 +405,13 @@ varargs int _warn(mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The informational message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The informational message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
@@ -431,13 +431,13 @@ varargs int _info(mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The question message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The question message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
@@ -457,13 +457,13 @@ varargs int _question(mixed args...) {
  * @overload
  * @param {STD_PLAYER} tp - The target object to receive the message.
  * @param {string} str - The debug message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  *
  * @overload
  * @param {string} str - The debug message.
- * @param {mixed} [args] - Optional arguments to format the message.
+ * @param {...mixed} args - Optional arguments to format the message.
  * @returns {1 | 0} 1 when the message was delivered, 0 if it could not be
  *  constructed.
  */
