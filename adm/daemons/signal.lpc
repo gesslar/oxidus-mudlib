@@ -59,10 +59,10 @@ public nomask int register_slot(string sig, object ob, string func) {
   if(nullp(sig) || !stringp(sig))
     return SIG_MISSING_SIGNAL;
 
-  if(nullp(ob))
+  if(!ob)
     return SIG_MISSING_OBJECT;
 
-  if(nullp(func))
+  if(!func)
     return SIG_MISSING_FUNCTION;
 
   if(!objectp(ob))
@@ -95,7 +95,7 @@ public nomask int unregister_slot(string sig, object ob) {
   if(nullp(sig) || !stringp(sig))
     return SIG_MISSING_SIGNAL;
 
-  if(nullp(ob))
+  if(!ob)
     return SIG_MISSING_OBJECT;
 
   if(!objectp(ob))
@@ -126,7 +126,7 @@ private nomask void invalidate_slots() {
   if(!mapp(slots))
     slots = ([ ]);
 
-  foreach(int sig, mapping slot in slots) {
+  foreach(string sig, mapping slot in slots) {
     foreach(object ob, string func in slot) {
       if(objectp(ob) && function_exists(func, ob)) {
         if(!mapp(new_slots[sig]))
@@ -165,9 +165,7 @@ public nomask void dispatch_signal(string sig, mixed arg...) {
 
   foreach(object ob, string func in sig_slot) {
     if(objectp(ob) && function_exists(func, ob)) {
-      string e;
-
-      catch(call_other(ob, func, arg...));
+      string e = catch(call_other(ob, func, arg...));
 
       if(e)
         log_file("SIGNAL_ERROR", "Error in signal dispatch: " + e);
