@@ -415,7 +415,15 @@ string add_commas(mixed number) {
     } else if(typeof(number) == T_STRING) {
         if((dot_index = strsrch(number, decimal)) > -1) {
             string int_part = number[0..dot_index-1];
-            return sprintf("%s.%s", add_commas(to_int(int_part)), number[dot_index+1..]);
+            string sign = "";
+
+            // to_int("-0") is 0, so carry the sign separately
+            if(strlen(int_part) && int_part[0] == '-') {
+                sign = "-";
+                int_part = int_part[1..];
+            }
+
+            return sprintf("%s%s%s%s", sign, add_commas(to_int(int_part)), decimal, number[dot_index+1..]);
         }
         else
             number = to_int(number);

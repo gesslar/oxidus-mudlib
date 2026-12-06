@@ -36,6 +36,12 @@ void setup() {
     test("preserves the fractional part of a numeric string", function() {
       ASSERT_EQ("12,345.67", add_commas("12345.67"));
     }),
+    test("keeps the sign of a negative fraction string under one", function() {
+      ASSERT_EQ("-0.5", add_commas("-0.5"));
+    }),
+    test("formats a negative decimal string", function() {
+      ASSERT_EQ("-12,345.67", add_commas("-12345.67"));
+    }),
   }));
 
   describe("stringify", ({
