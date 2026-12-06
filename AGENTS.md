@@ -120,6 +120,11 @@ this driver and preferred where they read better:
   differ only on `0`
 - **Default-argument functionals** — `varargs int f(int x: (: 1 :))`; the
   functional is resolved at the call boundary, the body sees the value
+- **String-to-buffer promotion** — a string, or an array of ints 0..255, converts
+  to a `buffer` implicitly in assignment contexts (`buffer b = "abc";`,
+  `b += str`, `b[i..j] = str`) and explicitly with `to_buffer()`. A string
+  contributes its raw UTF-8 bytes, so `string_encode(str, "utf-8")` is only for
+  other encodings
 - **async / await / acatch and `promise`** — `async int f()` is typed
   `promise<int>` at every call site; `await` suspends without blocking the
   driver, `acatch` is the suspension-safe `catch`. Applies and command entry

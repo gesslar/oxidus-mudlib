@@ -305,6 +305,17 @@ Two rules that differ from JavaScript and bite hard:
   which does this for you.
 - **`promise_resolve()` / `promise_reject()` refuse an `async` function's own
   promise.** Only its body settles it.
+- **A promise cannot settle with itself.** `promise_resolve(p, p)` and
+  `promise_reject(p, p)` are errors at the call, and `p` stays pending.
+
+The error is for *your* second settle. The driver holds itself to the same
+first-settle-wins rule on the promises it settles that you can also hold — a
+`call_out(delay)` timer, the promise forms of `async_read()` /
+`async_write()` / `async_getdir()`, a `promise_then()` chain link, a
+combinator's result — but quietly: settle or commit one of those first and the
+driver's later result is dropped rather than raised. A rejection dropped
+because the promise was already committed to an adoption is logged as
+`Discarded promise rejection`.
 
 The canonical Oxidus pattern for bridging a callback API into an async function
 is a *separate* hand-built promise, resolved from the callback and awaited by
@@ -677,7 +688,10 @@ on `defer()` for cleanup that must survive the owner being destructed
 mid-`await`** — put that cleanup in an object that outlives the operation.
 
 Driver shutdown discards queued deliveries without running them, like pending
-`call_out()`s.
+`call_out()`s. Asynchronous requests already in progress are the exception:
+the driver waits up to 10 seconds for `async_read()`, `async_write()`,
+`async_getdir()` and `async_db_exec()` to finish and delivers their results,
+then reports whatever is still running in the debug log and abandons it.
 
 ### Driver rejection reasons
 
@@ -712,7 +726,7 @@ either.
 | `PROMISE_REASON_AWAITED_COLLECTED` | the promise a body was parked on died unsettled |
 | `PROMISE_REASON_ADOPTION_COLLECTED` | a resolve-with-promise source died unsettled |
 | `PROMISE_REASON_COLLECTED` | a combinator input died unsettled |
-| `PROMISE_REASON_SELF_RESOLVED` | `promise_resolve(p, p)` |
+| `PROMISE_REASON_SELF_RESOLVED` | a promise resolved with itself indirectly — a `promise_then()` handler returning its own chained promise, or an `async` body returning its own promise |
 | `PROMISE_REASON_ANY_EMPTY` | `promise_any()` over an empty array |
 | `PROMISE_REASON_YIELD_SHUTDOWN` | an `async_yield()` was still queued at shutdown |
 | `PROMISE_REASON_NO_REASON` | `promise_reject(p)` called with no reason |
