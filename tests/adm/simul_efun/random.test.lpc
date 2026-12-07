@@ -1,0 +1,123 @@
+// @lpc-nocheck
+/**
+ * @file /tests/adm/simul_efun/random.test.lpc
+ * @description Tests for the seeded random simul_efuns from
+ *              /adm/simul_efun/random.lpc: prandom_float and
+ *              pelement_of_weighted.
+ */
+
+#include <test.h>
+
+inherit STD_TEST;
+
+#define DRAWS 200
+
+private float *float_chain(float size) {
+  float *seen = ({ });
+  mixed seed = 42;
+
+  for(int i = 0; i < DRAWS; i++) {
+    mixed *r = prandom_float(seed, size);
+
+    seed = r[0];
+    seen += ({ r[1] });
+  }
+
+  return seen;
+}
+
+private mixed *weighted_chain(mapping weights) {
+  mixed *seen = ({ });
+  mixed seed = 42;
+
+  for(int i = 0; i < DRAWS; i++) {
+    mixed *r = pelement_of_weighted(seed, weights);
+
+    seed = r[0];
+    seen += ({ r[1] });
+  }
+
+  return seen;
+}
+
+void setup() {
+  describe("prandom_float", ({
+    test("returns an updated seed and a float", function() {
+      mixed *r = prandom_float(42, 10.0);
+
+      ASSERT_EQ(2, sizeof(r));
+      ASSERT_EQ(2, sizeof(r[0]));
+      ASSERT_EQ(1, floatp(r[1]));
+    }),
+    test("is deterministic for the same seed", function() {
+      ASSERT_EQ(prandom_float(42, 10.0)[1], prandom_float(42, 10.0)[1]);
+    }),
+    test("stays in [0, size) over a chain of draws", function() {
+      float *bad = filter(float_chain(10.0), (: $1 < 0.0 || $1 >= 10.0 :));
+
+      ASSERT_EQ(({ }), bad);
+    }),
+    test("produces fractional values", function() {
+      float *frac = filter(float_chain(10.0), (: $1 != to_int($1) :));
+
+      ASSERT_EQ(1, sizeof(frac) > 0);
+    }),
+    test("spreads over the whole range", function() {
+      float *seen = float_chain(10.0);
+
+      ASSERT_EQ(1, sizeof(filter(seen, (: $1 < 5.0 :))) > 0);
+      ASSERT_EQ(1, sizeof(filter(seen, (: $1 >= 5.0 :))) > 0);
+    }),
+    test("handles a size below 1", function() {
+      mixed *r;
+      mixed e = catch(r = prandom_float(42, 0.5));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(1, r[1] >= 0.0 && r[1] < 0.5);
+    }),
+    test("returns 0.0 for a size of 0", function() {
+      mixed *r;
+      mixed e = catch(r = prandom_float(42, 0.0));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(0.0, r[1]);
+    }),
+    test("returns 0 for an invalid seed", function() {
+      ASSERT_EQ(0, prandom_float("seed", 10.0));
+    }),
+  }));
+
+  describe("pelement_of_weighted", ({
+    test("returns a valid key and a seed", function() {
+      mapping m = ([ "apple": 1, "banana": 2, "cherry": 3 ]);
+      mixed *r;
+      mixed e = catch(r = pelement_of_weighted(42, m));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(2, sizeof(r));
+      ASSERT_EQ(1, member_array(r[1], keys(m)) != -1);
+    }),
+    test("reaches every key over a chain", function() {
+      mapping m = ([ "apple": 1, "banana": 2, "cherry": 3 ]);
+      mixed *seen = weighted_chain(m);
+
+      foreach(string k in keys(m))
+        ASSERT_EQ(1, member_array(k, seen) != -1);
+    }),
+    test("never returns a zero-weight key", function() {
+      mixed *seen = weighted_chain(([ "never": 0, "always": 5 ]));
+
+      ASSERT_EQ(({ }), filter(seen, (: $1 != "always" :)));
+    }),
+    test("accepts float weights", function() {
+      mixed *r;
+      mixed e = catch(r = pelement_of_weighted(42, ([ "a": 0.5, "b": 1.5 ])));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(1, member_array(r[1], ({ "a", "b" })) != -1);
+    }),
+    test("returns 0 for an empty mapping", function() {
+      ASSERT_EQ(0, pelement_of_weighted(42, ([ ])));
+    }),
+  }));
+}
