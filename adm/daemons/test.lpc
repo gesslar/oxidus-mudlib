@@ -66,18 +66,34 @@ private void add_totals(mapping into, mapping from) {
  *  when the sweep was cut short.
  */
 public async varargs mapping sweep(string area) {
-  if(!area)
-    return await walk("/tests/");
+  promise inner;
 
-  string path = `/tests/${area}/runner`;
+  if(area) {
+    string path = `/tests/${area}/runner`;
 
-  if(file_size(path + ".lpc") < 0) {
-    test_output(`No runner found at ${path}.lpc\n`);
+    if(file_size(path + ".lpc") < 0) {
+      test_output(`No runner found at ${path}.lpc\n`);
 
-    return ([ "passed": 0, "failed": 1, "pending": 0 ]);
+      return ([ "passed": 0, "failed": 1, "pending": 0 ]);
+    }
+
+    inner = invoke_runner(path);
+  } else {
+    inner = walk("/tests/");
   }
 
-  return await invoke_runner(path);
+  mapping totals;
+  mixed err = acatch(totals = await inner);
+
+  if(err == PROMISE_REASON_CANCELLED) {
+    promise_cancel(inner);
+    err = acatch(totals = await inner);
+  }
+
+  if(err)
+    throw(err);
+
+  return totals;
 }
 
 /**
