@@ -39,6 +39,7 @@
 #define SHUTDOWN_D      DIR_DAEMONS "shutdown"
 #define SIGNAL_D        DIR_DAEMONS "signal"
 #define SWAP_D          DIR_DAEMONS "swap"
+#define TEST_D          DIR_DAEMONS "test"
 #define TIME_D          DIR_DAEMONS "time"
 #define VIRTUAL_D       DIR_DAEMONS "virtual"
 #define WEBSOCKET_D     DIR_DAEMONS "websocket_client"

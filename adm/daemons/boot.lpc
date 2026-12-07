@@ -25,11 +25,16 @@ void setup() {
 }
 
 /**
- * @function boot
- * Called from the master object when the mud boots up.
+ * Counts a boot of the live game. Slotted to SIG_SYS_BOOT.
+ *
+ * @param {int} tool_boot - 1 when a driver tool or a headless test run booted
+ *  the lib, which is not a boot of the game and is not counted.
  */
-void boot() {
+public void boot(int tool_boot) {
   if(previous_object() != signal_d())
+    return;
+
+  if(tool_boot)
     return;
 
   _log(1, "Boot #%d loaded.", ++boot_number);

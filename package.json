@@ -10,7 +10,8 @@
     "pcre": "bash adm/dist/scripts/build-pcre",
     "rebuild": "bash adm/dist/rebuild",
     "oxidus": "bash adm/dist/run bg",
-    "stop": "bash adm/dist/run stop"
+    "stop": "bash adm/dist/run stop",
+    "test": "bash adm/dist/test"
   },
   "devDependencies": {
     "@gesslar/bedoc": "*",

@@ -1,0 +1,34 @@
+#!/bin/bash
+#
+# Run the Oxidus unit tests headless: boot the driver with -ftest, let the
+# master run the sweep, and exit with its result (0 = all passed).
+#
+#   test                     every area under /tests/
+#   test adm/simul_efun      one area
+#
+# DRIVER and CONFIG override the driver binary and config file. The config's
+# port lines are stripped so the test boot opens no listener and can run
+# alongside a live MUD on the same lib.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+driver="${DRIVER:-$SCRIPT_DIR/bin/driver}"
+config="${CONFIG:-$SCRIPT_DIR/config.mud}"
+config_dir="$(cd "$(dirname "$config")" && pwd)"
+
+flag="-ftest"
+[[ $# -gt 0 ]] && flag="-ftest:$1"
+
+# Beside the original so any relative paths in it resolve the same way.
+test_config="$(mktemp "$config_dir/.config.test.XXXXXX")"
+trap 'rm -f "$test_config"' EXIT
+
+# <test_boot.h> defines __TEST_BOOT__ and then includes <global.h>, so the
+# master knows it is a test boot before preload runs.
+grep -Ev '^[[:space:]]*(port number|external_port_)' "$config" \
+  | sed -E 's|^([[:space:]]*global include file[[:space:]]*:).*|\1 <test_boot.h>|' \
+  > "$test_config"
+
+cd "$config_dir"
+"$driver" "$test_config" "$flag"

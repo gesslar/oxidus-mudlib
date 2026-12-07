@@ -177,7 +177,7 @@ All defined in `include/signal.h`. String-based identifiers with category prefix
 
 | Constant | String Value | Emitted By | Arguments | When |
 |---|---|---|---|---|
-| `SIG_SYS_BOOT` | `"sys:boot"` | `adm/obj/master.lpc` | none | MUD startup complete |
+| `SIG_SYS_BOOT` | `"sys:boot"` | `adm/obj/master.lpc` | `int tool_boot` | Preload complete. `tool_boot` is 1 when a driver tool (lpcc, symbol, lpcshell) or a headless `-ftest` run booted the lib, and 0 for a boot of the live game; boot-only work returns early on 1 |
 | `SIG_SYS_CRASH` | `"sys:crash"` | `adm/obj/master.lpc` | none | Crash handler triggered |
 | `SIG_SYS_SHUTTING_DOWN` | `"sys:shutting-down"` | `adm/daemons/shutdown.lpc` | none | A scheduled shutdown fires, after the final broadcast |
 | `SIG_SYS_SHUTDOWN` | `"sys:shutdown"` | `adm/simul_efun/override.lpc` | none | The `shutdown()` override runs, just before the driver goes down |
@@ -234,8 +234,9 @@ Note: `SIG_USER_ENV_CHANGED` and `SIG_USER_PREF_CHANGED` use the `SIG_PLAYER` pr
 
 | File | Signal | Handler Function | Purpose |
 |---|---|---|---|
-| `adm/daemons/boot.lpc` | `SIG_SYS_BOOT` | `boot` | Increment boot counter, log |
-| `adm/daemons/alarm.lpc` | `SIG_SYS_BOOT` | `execute_boot_alarms` | Run scheduled boot-time alarms |
+| `adm/daemons/boot.lpc` | `SIG_SYS_BOOT` | `boot` | Increment boot counter, log; skipped on a tool boot |
+| `adm/daemons/alarm.lpc` | `SIG_SYS_BOOT` | `execute_boot_alarms` | Schedule boot-time alarms; skipped on a tool boot |
+| `adm/daemons/apt.lpc` | `SIG_SYS_BOOT` | `boot_rent` | Settle rent and evictions; skipped on a tool boot |
 | `adm/daemons/crawler.lpc` | `SIG_SYS_BOOT` | `crawl` | Start room crawler on boot |
 | `adm/daemons/persist.lpc` | `SIG_SYS_CRASH` | `persist_objects` | Save all persistent objects on crash |
 | `adm/daemons/persist.lpc` | `SIG_SYS_PERSIST` | `persist_objects` | Save on manual persist request |

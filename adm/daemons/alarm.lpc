@@ -613,11 +613,17 @@ private int next_minute_start() {
  *
  * Only processes alarms of type "B" (Boot), scheduling them to execute
  * after their specified delay in seconds.
+ *
+ * @param {int} tool_boot - 1 when a driver tool or a headless test run booted
+ *  the lib, in which case no boot alarm is scheduled.
  */
-void execute_boot_alarms() {
+void execute_boot_alarms(int tool_boot) {
   class Alarm *boot_alarms, boot_alarm;
 
   if(previous_object() != signal_d())
+    return;
+
+  if(tool_boot)
     return;
 
   boot_alarms = filter(alarms, (: $1.type == "B" :));

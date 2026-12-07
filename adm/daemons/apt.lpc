@@ -54,11 +54,10 @@ void setup() {
   __buildings = load_lpml(buildings_file);
   assure_dir(resolve_path(mud_config("STORAGE_DATA_DIR"), "apt"));
 
+  slot(SIG_SYS_BOOT, "boot_rent");
   slot(SIG_GAME_MIDNIGHT, "process_rent");
   slot(SIG_USER_LOGIN, "touch_resident");
   slot(SIG_USER_LOGOUT, "touch_resident");
-
-  call_out((: process_rent :), 1);
 }
 
 // Buildings
@@ -616,6 +615,23 @@ public varargs mixed evict(string name, string reason) {
   log_file("apartment", `[${ldatetime()}] ${name} evicted from ${res.building}: ${reason || "no reason given"}\n`);
 
   return 1;
+}
+
+/**
+ * Settles rent once the game has booted, catching up on whatever fell due
+ * while it was down. Slotted to SIG_SYS_BOOT.
+ *
+ * @param {int} tool_boot - 1 when a driver tool or a headless test run booted
+ *  the lib; rent is left alone, since evicting removes live storage.
+ */
+public void boot_rent(int tool_boot) {
+  if(previous_object() != signal_d())
+    return;
+
+  if(tool_boot)
+    return;
+
+  process_rent();
 }
 
 /**

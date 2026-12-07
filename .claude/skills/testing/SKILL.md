@@ -90,14 +90,14 @@ Suites are registered in `setup()` via `describe(description, tests)` where `tes
 
 | Macro | Behaviour |
 |---|---|
-| `ASSERT(x)` | Passes if `x` is truthy. Writes failure message to current player. |
-| `ASSERT2(x, reason)` | Same as `ASSERT` with custom failure reason. |
+| `ASSERT(x)` | Throws (caught by runner) unless `x` is truthy. |
+| `ASSERT2(x, reason)` | Same as `ASSERT`, with `reason` added to the failure. |
 | `ASSERT_EQ(expected, actual)` | Throws on mismatch (caught by runner). Uses `same()` — deep equality for arrays, mappings, buffers, primitives. |
 | `ASSERT_NE(expected, actual)` | Throws if values are equal. |
 
 `ASSERT_EQ` and `ASSERT_NE` are the right tools 95% of the time — they include `__FILE__:__LINE__` and a `Expected: ... Got: ...` diff in the failure.
 
-`ASSERT` and `ASSERT2` are older, write-based forms that don't throw — prefer the `ASSERT_EQ`/`ASSERT_NE` form.
+All four fail the test the same way. Prefer `ASSERT_EQ`/`ASSERT_NE` where there is a value to compare: a bare `ASSERT` can only report the line, not what it got.
 
 ## How `same()` Compares Values
 
@@ -140,6 +140,14 @@ Located at `/tests/<area>/runner.lpc`. The runner globs `__DIR__/*.test.lpc`, cl
 |---|---|
 | `runtests` | Walks `/tests/` recursively and invokes every `runner.lpc` found. |
 | `runtests <area>` | Invokes `/tests/<area>/runner` directly. Example: `runtests adm/simul_efun`. |
+
+Both routes run the same sweep, `TEST_D->sweep(area)` ([adm/daemons/test.lpc](adm/daemons/test.lpc)), which returns `([ "passed", "failed", "pending", "stopped" ])` totals.
+
+### Headless (no MUD session)
+
+`adm/dist/test [<area>]` boots the driver with `-ftest[:<area>]`. The master's `flag()` fires the sweep, output goes to stdout, and the driver exits `0` when everything passed, `255` otherwise. It copies the config without its port lines, so it opens no listener and can run beside a live MUD. `DRIVER` and `CONFIG` override the binary and config (default `adm/dist/bin/driver`, `adm/dist/config.mud`).
+
+The flag runs after preload but before the event loop, so the sweep is fired, not awaited — everything async resumes once `flag()` returns. A test boot writes no game state, since it shares `data/` with the live game. The script swaps the config's global include for `<test_boot.h>`, which defines `__TEST_BOOT__` before the master compiles, so `master()->query_test_boot()` is 1 from the start of preload (`flag()` runs too late to say so). `save_data()` returns 0 for the whole boot, and the exit is `efun::shutdown()`, skipping the override's `SIG_SYS_SHUTDOWN`/`PERSIST_D` pass. `lpcc` cannot run tests: it never enters the event loop, so nothing awaited ever resumes.
 
 Output uses raw ANSI (green ✔ for passing files, red ✘ for failures) so it works in non-interactive contexts (boot, cron) where `tell()` has no target.
 

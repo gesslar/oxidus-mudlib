@@ -60,6 +60,10 @@ int save_data() {
     if(!persistent)
         return 0;
 
+    // A -ftest boot shares data/ with the live game; it reads, never writes.
+    if(master()->query_test_boot())
+        return 0;
+
     if(!data_file)
         set_data_file();
 
