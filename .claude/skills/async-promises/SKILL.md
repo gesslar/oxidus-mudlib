@@ -688,10 +688,14 @@ on `defer()` for cleanup that must survive the owner being destructed
 mid-`await`** — put that cleanup in an object that outlives the operation.
 
 Driver shutdown discards queued deliveries without running them, like pending
-`call_out()`s. Asynchronous requests already in progress are the exception:
-the driver waits up to 10 seconds for `async_read()`, `async_write()`,
-`async_getdir()` and `async_db_exec()` to finish and delivers their results,
-then reports whatever is still running in the debug log and abandons it.
+`call_out()`s. The driver does wait up to 10 seconds for `async_read()`,
+`async_write()`, `async_getdir()` and `async_db_exec()` requests already in
+progress, so the I/O itself completes, and reports whatever is still running
+in the debug log before abandoning it. Only the callback form hears about the
+result: a callback is called on the spot, while the promise form settles its
+promise and queues the awaiting code, and that queue is then discarded.
+**Nothing after an `await` runs once shutdown has begun**, so work that must
+happen at shutdown is done synchronously, or with a callback.
 
 ### Driver rejection reasons
 
