@@ -1,0 +1,114 @@
+// @lpc-nocheck
+/**
+ * @file /tests/adm/simul_efun/signal.test.lpc
+ * @description Tests for the signal simul_efuns from /adm/simul_efun/signal.lpc
+ *              (emit, slot, unslot, signal_d) and the SIGNAL_D behavior
+ *              behind them.
+ */
+
+#include <test.h>
+#include <daemons.h>
+#include <signal.h>
+
+inherit STD_TEST;
+
+#define TEST_SIG  "test:signal"
+#define OTHER_SIG "test:other"
+#define BOOM_SIG  "test:boom"
+
+nosave mixed *received;
+nosave int boomed;
+
+void on_test_signal(mixed args...) {
+  received = args;
+}
+
+void on_boom_signal(mixed args...) {
+  boomed = 1;
+  error("signal test boom");
+}
+
+void setup() {
+  describe("signal_d", ({
+    test("returns the signal daemon", function() {
+      ASSERT_EQ(load_object(SIGNAL_D), signal_d());
+    }),
+  }));
+
+  describe("slot", ({
+    test("registers a defined function", function() {
+      ASSERT_EQ(SIG_SLOT_OK, slot(TEST_SIG, "on_test_signal"));
+      unslot(TEST_SIG);
+    }),
+    test("rejects a function the caller does not define", function() {
+      ASSERT_EQ(SIG_INVALID_FUNCTION, slot(TEST_SIG, "no_such_function_xyz"));
+    }),
+    test("reports a missing function name", function() {
+      mixed x;
+      mixed e = catch(x = slot(TEST_SIG, 0));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(SIG_MISSING_FUNCTION, x);
+    }),
+    test("errors on a non-string signal", function() {
+      mixed bad = 5;
+      mixed e = catch(slot(bad, "on_test_signal"));
+
+      ASSERT_EQ(1, stringp(e));
+    }),
+  }));
+
+  describe("emit", ({
+    test("delivers the arguments to a registered slot", function() {
+      received = 0;
+      slot(TEST_SIG, "on_test_signal");
+      emit(TEST_SIG, "a", 2);
+      unslot(TEST_SIG);
+
+      ASSERT_EQ(({ "a", 2 }), received);
+    }),
+    test("delivers no arguments when none are given", function() {
+      received = 0;
+      slot(TEST_SIG, "on_test_signal");
+      emit(TEST_SIG);
+      unslot(TEST_SIG);
+
+      ASSERT_EQ(({ }), received);
+    }),
+    test("does not deliver after unslot", function() {
+      received = 0;
+      slot(TEST_SIG, "on_test_signal");
+      unslot(TEST_SIG);
+      emit(TEST_SIG, "late");
+
+      ASSERT_EQ(0, received);
+    }),
+    test("does not error for a signal with no slots", function() {
+      ASSERT_EQ(0, catch(emit(OTHER_SIG, "x")));
+    }),
+    test("keeps a slot's error from escaping emit", function() {
+      boomed = 0;
+      slot(BOOM_SIG, "on_boom_signal");
+      mixed e = catch(emit(BOOM_SIG));
+      unslot(BOOM_SIG);
+
+      ASSERT_EQ(1, boomed);
+      ASSERT_EQ(0, e);
+    }),
+  }));
+
+  describe("unslot", ({
+    test("unregisters a registered slot", function() {
+      slot(TEST_SIG, "on_test_signal");
+
+      ASSERT_EQ(SIG_SLOT_OK, unslot(TEST_SIG));
+    }),
+    test("succeeds for a signal that has no slots", function() {
+      mixed x;
+      mixed e = catch(x = unslot(OTHER_SIG));
+
+      ASSERT_EQ(0, e);
+      ASSERT_EQ(SIG_SLOT_OK, x);
+    }),
+  }));
+}
