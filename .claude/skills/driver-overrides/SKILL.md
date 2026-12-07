@@ -43,7 +43,7 @@ All other callers get `0` returned. This prevents arbitrary objects from hijacki
 
 ### shutdown(how)
 
-**Driver default:** Immediately terminates the MUD.
+**Driver default:** Terminates the MUD, after waiting up to 10 seconds for in-flight async requests (`async_read()`, `async_write()`, `async_getdir()`, `async_db_exec()`) to finish. A request made with a callback has it called; code awaiting the promise form never resumes.
 **Override:** Saves state and notifies listeners first.
 
 ```lpc

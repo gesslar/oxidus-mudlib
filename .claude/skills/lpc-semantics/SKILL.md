@@ -57,6 +57,18 @@ functionals whose owner has been destructed.
 are falsy. `if(!str)` does not catch an empty string. The `truthy()` / `falsy()`
 simul_efuns do treat `""` as empty, so the two are chosen deliberately.
 
+**Template literal interpolation.** `${}` takes any value. Strings, ints and
+floats interpolate directly; an object, array, mapping, class, buffer, function
+or promise interpolates as `sprintf("%O")` would print it. None of those is a
+type error or a crash.
+
+**PCRE character classes are Unicode.** Every `pcre_*` efun compiles with
+`PCRE2_UCP`, so `\d` matches any Unicode digit, `\w` any Unicode letter, and
+`\s` / `\b` widen to match. A pattern that validates input with those classes
+accepts more than `[0-9]` or `[A-Za-z0-9_]` would. ASCII-only classes come from
+the `PCRE_NO_UCP` flag bit or `([ "no_ucp": 1 ])` as the trailing argument, or
+from writing the bracket class out.
+
 **`typeof()`** is overridden to return `T_UNDEFINED` for null, where the native
 version reports an int.
 
