@@ -1,5 +1,5 @@
 /**
- * json.c
+ * json.lpc
  *
  * LPC support functions for JSON serialization and deserialization.
  * Attempts to be compatible with reasonably current FluffOS and LDMud
@@ -7,8 +7,9 @@
  * older drivers.
  *
  *
- * mixed json_decode(string text)
- *     Deserializes JSON into an LPC value.
+ * mixed json_decode(string | buffer text)
+ *     Deserializes JSON into an LPC value. A buffer argument is parsed
+ *     directly as UTF-8 bytes, skipping the string conversion.
  *
  * string json_encode(mixed value)
  *     Serializes an LPC value into JSON text.
@@ -19,7 +20,11 @@
  * v1.0.3: fix for empty data structures
  * v1.0.4: Removed array keyword. (Yucong Sun)
  * v1.0.5: Fix decoding number 0.
- * v1.1.0: Adding unicode support for complex emoji, etc
+ * v1.1: Buffer-based single-pass parser and encoder: strings and numbers
+ *       are scanned as UTF-8 bytes (LPC string indexing is codepoint-based
+ *       and O(i) per access, which made the old parser O(n^2) on long
+ *       inputs), astral-plane characters encode as \uXXXX\uXXXX surrogate
+ *       pairs, and json_decode() also accepts a buffer.
  *
  * LICENSE
  *
@@ -52,741 +57,672 @@
 
 #define JSON_DECODE_PARSE_TEXT      0
 #define JSON_DECODE_PARSE_POS       1
-#define JSON_DECODE_PARSE_LINE      2
-#define JSON_DECODE_PARSE_CHAR      3
-#define JSON_DECODE_PARSE_FIELDS    4
+#define JSON_DECODE_PARSE_FIELDS    2
 
-private mixed json_decode_parse_value(mixed* parse);
-private varargs mixed json_decode_parse_string(mixed* parse, int initiator_checked);
+private mixed json_decode_parse_value(mixed *parse);
+private varargs mixed json_decode_parse_string(mixed *parse, int initiator_checked);
 
-/**
- * @function json_decode_parse_next_char
- * Advances the parse position by one character.
- *
- * @param {mixed*} parse - The parse state array.
+/*
+ * Append bytes to a growing buffer. <bytes> may be a buffer, a string
+ * (appended as its raw UTF-8 bytes) or an array of ints 0..255 -- all
+ * three convert through to_buffer(). Grows <dst> geometrically, so
+ * repeated appends stay O(n) overall.
  */
-private void json_decode_parse_next_char(mixed* parse) {
-    parse[JSON_DECODE_PARSE_POS]++;
-    parse[JSON_DECODE_PARSE_CHAR]++;
+private void json_append(buffer ref dst, int ref len, mixed bytes) {
+  buffer add = to_buffer(bytes);
+  int n = sizeof(add);
+
+  while (len + n > sizeof(dst))
+    dst += allocate_buffer(sizeof(dst) || 16);
+  if (n)
+    dst[len..len + n - 1] = add;
+  len += n;
 }
 
-/**
- * @function json_decode_parse_next_chars
- * Advances the parse position by the specified number of characters.
- *
- * @param {mixed*} parse - The parse state array.
- * @param {int} num - The number of characters to advance.
- */
-private void json_decode_parse_next_chars(mixed* parse, int num) {
-    parse[JSON_DECODE_PARSE_POS] += num;
-    parse[JSON_DECODE_PARSE_CHAR] += num;
-}
-
-/**
- * @function json_decode_parse_next_line
- * Advances the parse position to the next line.
- *
- * @param {mixed*} parse - The parse state array.
- */
-private void json_decode_parse_next_line(mixed* parse) {
-    parse[JSON_DECODE_PARSE_POS]++;
-    parse[JSON_DECODE_PARSE_LINE]++;
-    parse[JSON_DECODE_PARSE_CHAR] = 1;
-}
-
-/**
- * @function json_decode_skip_whitespaces
- * Skips whitespace characters in the parse state.
- *
- * @param {mixed*} parse - The parse state array.
- */
-private void json_decode_skip_whitespaces(mixed* parse) {
-    int ch;
-    while(1) {
-      json_decode_parse_next_char(parse);
-      ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-      if(ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') {
-        continue;
-      } else {
-        return;
-      }
-    }
-}
-
-/**
- * @function json_decode_hexdigit
- * Converts a hexadecimal character to its integer value.
- *
- * @param {int} ch - The hexadecimal character.
- * @returns {int} The integer value of the hexadecimal character.
- */
 private int json_decode_hexdigit(int ch) {
-    switch(ch) {
-    case '0'    :
-        return 0;
-    case '1'    :
-    case '2'    :
-    case '3'    :
-    case '4'    :
-    case '5'    :
-    case '6'    :
-    case '7'    :
-    case '8'    :
-    case '9'    :
-        return ch - '0';
-    case 'a'    :
-    case 'A'    :
-        return 10;
-    case 'b'    :
-    case 'B'    :
-        return 11;
-    case 'c'    :
-    case 'C'    :
-        return 12;
-    case 'd'    :
-    case 'D'    :
-        return 13;
-    case 'e'    :
-    case 'E'    :
-        return 14;
-    case 'f'    :
-    case 'F'    :
-        return 15;
-    }
-    return -1;
+  if (ch >= '0' && ch <= '9')
+    return ch - '0';
+  if (ch >= 'a' && ch <= 'f')
+    return ch - 'a' + 10;
+  if (ch >= 'A' && ch <= 'F')
+    return ch - 'A' + 10;
+  return -1;
 }
 
-/**
- * @function json_decode_parse_at_token
- * Checks if the parse position matches the specified token.
- *
- * @param {mixed*} parse - The parse state array.
- * @param {string} token - The token to check for.
- * @param {int} [start=0] - The starting position to check from.
- * @returns {int} 1 if the token matches, otherwise 0.
- */
-private varargs int json_decode_parse_at_token(mixed* parse, string token, int start) {
-    int i, j;
-    for(i = start, j = strlen(token); i < j; i++)
-        if(parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS] + i] != token[i])
-            return 0;
-    return 1;
+private varargs void json_decode_parse_error(mixed *parse, string msg, int ch) {
+  if (ch)
+    msg = sprintf("%s, '%c'", msg, ch);
+  msg = sprintf("%s @ position %d\n", msg, parse[JSON_DECODE_PARSE_POS]);
+  error(msg);
 }
 
-/**
- * @function json_decode_parse_error
- * Raises a parse error with the specified message and character.
- *
- * @param {mixed*} parse - The parse state array.
- * @param {string} msg - The error message.
- * @param {int} [ch] - The character causing the error.
- */
-private varargs void json_decode_parse_error(mixed* parse, string msg, int ch) {
-    if(ch)
-        msg = sprintf("%s, '%c'", msg, ch);
-    msg = sprintf("%s @ line %d char %d\n", msg, parse[JSON_DECODE_PARSE_LINE], parse[JSON_DECODE_PARSE_CHAR]);
-    error(msg);
+// Report an error at a specific byte position, such as the offending
+// character inside a token, rather than at the token's start.
+private varargs void json_decode_parse_error_at(mixed *parse, int pos, string msg, int ch) {
+  parse[JSON_DECODE_PARSE_POS] = pos;
+  json_decode_parse_error(parse, msg, ch);
 }
 
-/**
- * @function json_decode_parse_object
- * Parses a JSON object from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @returns {mapping} The parsed JSON object.
- */
-private mixed json_decode_parse_object(mixed* parse) {
-    mapping out = ([]);
-    int done = 0;
-    mixed key, value;
-    int found_non_whitespace, found_sep, found_comma;
-    json_decode_parse_next_char(parse);
-    if(parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]] == '}') {
-        done = 1;
-        json_decode_parse_next_char(parse);
+private void json_decode_skip_ws(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  int pos = parse[JSON_DECODE_PARSE_POS];
+  int ch;
+
+  while (1) {
+    ch = text[pos];
+    if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == 0x0c) {
+      pos++;
+    } else {
+      parse[JSON_DECODE_PARSE_POS] = pos;
+      return;
     }
-    while(!done) {
-        found_non_whitespace = 0;
-        while(!found_non_whitespace) {
-            switch(parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]]) {
-            case 0      :
-                json_decode_parse_error(parse, "Unexpected end of data");
-            case ' '    :
-            case '\t'   :
-            case '\r'   :
-                json_decode_parse_next_char(parse);
-                break;
-            case 0x0c   :
-            case '\n'   :
-                json_decode_parse_next_line(parse);
-                break;
-            default     :
-                found_non_whitespace = 1;
-                break;
-            }
-        }
-        key = json_decode_parse_string(parse);
-        found_sep = 0;
-        while(!found_sep) {
-            int ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-            switch(ch) {
-            case 0      :
-                json_decode_parse_error(parse, "Unexpected end of data");
-            case ':'    :
-                found_sep = 1;
-                json_decode_parse_next_char(parse);
-                break;
-            case ' '    :
-            case '\t'   :
-            case '\r'   :
-                json_decode_parse_next_char(parse);
-                break;
-            case 0x0c   :
-            case '\n'   :
-                json_decode_parse_next_line(parse);
-                break;
-            default     :
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        }
-        value = json_decode_parse_value(parse);
-        found_comma = 0;
-        while(!found_comma && !done) {
-            int ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-            switch(ch) {
-            case 0      :
-                json_decode_parse_error(parse, "Unexpected end of data");
-            case ','    :
-                found_comma = 1;
-                json_decode_parse_next_char(parse);
-                break;
-            case '}'    :
-                done = 1;
-                json_decode_parse_next_char(parse);
-                break;
-            case ' '    :
-            case '\t'   :
-            case '\r'   :
-                json_decode_parse_next_char(parse);
-                break;
-            case 0x0c   :
-            case '\n'   :
-                json_decode_parse_next_line(parse);
-                break;
-            default     :
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        }
-        out[key] = value;
-    }
+  }
+}
+
+private mixed json_decode_parse_object(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  mapping out = ([]);
+  mixed key, value;
+  int ch;
+
+  // Skip opening brace
+  parse[JSON_DECODE_PARSE_POS]++;
+
+  // Check for empty object
+  json_decode_skip_ws(parse);
+  if (text[parse[JSON_DECODE_PARSE_POS]] == '}') {
+    parse[JSON_DECODE_PARSE_POS]++;
     return out;
+  }
+
+  while (1) {
+    // Skip whitespace before key
+    json_decode_skip_ws(parse);
+
+    // Parse key
+    key = json_decode_parse_string(parse);
+
+    // Skip whitespace and find colon
+    json_decode_skip_ws(parse);
+    ch = text[parse[JSON_DECODE_PARSE_POS]];
+    if (ch != ':') {
+      if (ch == 0)
+        json_decode_parse_error(parse, "Unexpected end of data");
+      json_decode_parse_error(parse, "Expected ':' after object key", ch);
+    }
+    parse[JSON_DECODE_PARSE_POS]++;
+
+    // Parse value
+    value = json_decode_parse_value(parse);
+    out[key] = value;
+
+    // Skip whitespace and check for comma or closing brace
+    json_decode_skip_ws(parse);
+    ch = text[parse[JSON_DECODE_PARSE_POS]];
+
+    if (ch == '}') {
+      parse[JSON_DECODE_PARSE_POS]++;
+      return out;
+    }
+
+    if (ch == ',') {
+      parse[JSON_DECODE_PARSE_POS]++;
+      continue;
+    }
+
+    if (ch == 0)
+      json_decode_parse_error(parse, "Unexpected end of data");
+    json_decode_parse_error(parse, "Expected ',' or '}' in object", ch);
+  }
 }
 
-/**
- * @function json_decode_parse_array
- * Parses a JSON array from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @returns {mixed*} The parsed JSON array.
- */
-private mixed json_decode_parse_array(mixed* parse) {
-    mixed* out = ({});
-    int done = 0;
-    int found_comma;
-    json_decode_parse_next_char(parse);
-    if(parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]] == ']') {
-        done = 1;
-        json_decode_parse_next_char(parse);
+private mixed json_decode_parse_array(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  mixed *values;
+  mixed value;
+  int ch;
+  int count = 0;
+
+  // Skip opening bracket
+  parse[JSON_DECODE_PARSE_POS]++;
+
+  // Check for empty array
+  json_decode_skip_ws(parse);
+  if (text[parse[JSON_DECODE_PARSE_POS]] == ']') {
+    parse[JSON_DECODE_PARSE_POS]++;
+    return ({});
+  }
+
+  // Pre-allocate and grow geometrically; trimmed to size on return
+  values = allocate(16);
+
+  while (1) {
+    // Parse value
+    value = json_decode_parse_value(parse);
+
+    if (count >= sizeof(values))
+      values += allocate(sizeof(values));
+    values[count++] = value;
+
+    // Skip whitespace and check for comma or closing bracket
+    json_decode_skip_ws(parse);
+    ch = text[parse[JSON_DECODE_PARSE_POS]];
+
+    if (ch == ']') {
+      parse[JSON_DECODE_PARSE_POS]++;
+      if (count < sizeof(values))
+        return values[0..count - 1];
+      return values;
     }
-    while(!done) {
-        mixed value = json_decode_parse_value(parse);
-        found_comma = 0;
-        while(!found_comma && !done) {
-            int ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-            switch(ch) {
-            case 0      :
-                json_decode_parse_error(parse, "Unexpected end of data");
-            case ','    :
-                found_comma = 1;
-                json_decode_parse_next_char(parse);
-                break;
-            case ']'    :
-                done = 1;
-                json_decode_parse_next_char(parse);
-                break;
-            case ' '    :
-            case '\t'   :
-            case '\r'   :
-                json_decode_parse_next_char(parse);
-                break;
-            case 0x0c   :
-            case '\n'   :
-                json_decode_parse_next_line(parse);
-                break;
-            default     :
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        }
-        out += ({ value });
+
+    if (ch == ',') {
+      parse[JSON_DECODE_PARSE_POS]++;
+      continue;
     }
-    return out;
+
+    if (ch == 0)
+      json_decode_parse_error(parse, "Unexpected end of data");
+    json_decode_parse_error(parse, "Expected ',' or ']' in array", ch);
+  }
 }
 
-/**
- * @function json_decode_parse_string
- * Parses a JSON string from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @param {int} [initiator_checked=0] - Whether the initiator has been checked.
- * @returns {string} The parsed JSON string.
+/*
+ * Decode the four hex digits of a \uXXXX escape at text[pos].
+ * Returns the code unit; advances the caller's position by reference.
  */
-private varargs mixed json_decode_parse_string(mixed* parse, int initiator_checked) {
-    int from, to, esc_state, esc_active;
-    string out;
-    if(!initiator_checked) {
-        int ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-        if(!ch)
-            json_decode_parse_error(parse, "Unexpected end of data");
-        if(ch != '"')
-            json_decode_parse_error(parse, "Unexpected character", ch);
+private int json_decode_parse_hex4(mixed *parse, buffer text, int ref pos) {
+  int code = 0;
+  int ch, digit;
+
+  for (int i = 0; i < 4; i++) {
+    ch = text[pos];
+    digit = json_decode_hexdigit(ch);
+    if (digit == -1) {
+      if (!ch)
+        json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+      json_decode_parse_error_at(parse, pos, "Invalid hex digit", ch);
     }
-    json_decode_parse_next_char(parse);
-    from = parse[JSON_DECODE_PARSE_POS];
-    to = -1;
-    esc_state = 0;
-    esc_active = 0;
-    while(to == -1) {
-        switch(parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]]) {
-        case 0          :
-            json_decode_parse_error(parse, "Unexpected end of data");
-        case '\\'       :
-            esc_state = !esc_state;
-            break;
-        case '"'        :
-            if(esc_state) {
-                esc_state = 0;
-                esc_active++;
-            } else {
-                to = parse[JSON_DECODE_PARSE_POS] - 1;
-            }
-            break;
-        default         :
-            if(esc_state) {
-                esc_state = 0;
-                esc_active++;
-            }
-            break;
-        }
-        json_decode_parse_next_char(parse);
-    }
-    out = string_decode(parse[JSON_DECODE_PARSE_TEXT][from .. to], "utf-8");
-    if(esc_active) {
-        if(member_array('"', out) != -1)
-            out = replace_string(out, "\\\"", "\"");
-        if(strsrch(out, "\\b") != -1)
-            out = replace_string(out, "\\b", "\b");
-        if(strsrch(out, "\\f") != -1)
-            out = replace_string(out, "\\f", "\x0c");
-        if(strsrch(out, "\\n") != -1)
-            out = replace_string(out, "\\n", "\n");
-        if(strsrch(out, "\\r") != -1)
-            out = replace_string(out, "\\r", "\r");
-        if(strsrch(out, "\\t") != -1)
-            out = replace_string(out, "\\t", "\t");
-        if(strsrch(out, "\\u") != -1) {
-            int i, k, character, next_character;
-            string new_out = "";
-
-            i = 0;
-            while(i < strlen(out)) {
-                if(out[i] == '\\' && i + 1 < strlen(out) && out[i + 1] == 'u') {
-                    string unicode_sequence = "";
-                    int sequence_length;
-                    string decoded_char;
-
-                    while(i + 5 < strlen(out) && out[i] == '\\' && out[i + 1] == 'u') {
-                        unicode_sequence += out[i..i+5];
-                        i += 6;
-                    }
-                    i--; // Adjust for the outer loop increment
-
-                    sequence_length = strlen(unicode_sequence) / 6;
-                    decoded_char = "";
-
-                    for(k = 0; k < sequence_length; k++) {
-                        sscanf(unicode_sequence[k*6+2..k*6+5], "%x", character);
-
-                        if(k + 1 < sequence_length &&
-                        character >= 0xD800 && character <= 0xDBFF) {
-                            // This is a high surrogate, look for low surrogate
-                            sscanf(unicode_sequence[(k+1)*6+2..(k+1)*6+5], "%x", next_character);
-                            if(next_character >= 0xDC00 && next_character <= 0xDFFF) {
-                                // Valid surrogate pair
-                                int codepoint = 0x10000 + ((character - 0xD800) << 10) + (next_character - 0xDC00);
-                                decoded_char += sprintf("%c", codepoint);
-                                k++; // Skip the next character as we've used it
-                            } else {
-                                decoded_char += sprintf("%c", character);
-                            }
-                        } else {
-                            decoded_char += sprintf("%c", character);
-                        }
-                    }
-                    new_out += decoded_char;
-                } else {
-                    new_out += out[i..i];
-                }
-                i++;
-            }
-            out = new_out;
-        }
-        if(member_array('/', out) != -1)
-            out = replace_string(out, "\\/", "/");
-        if(member_array('\\', out) != -1)
-            out = replace_string(out, "\\\\", "\\");
-    }
-    return out;
+    pos++;
+    code = (code << 4) | digit;
+  }
+  return code;
 }
 
-/**
- * @function json_decode_parse_number
- * Parses a JSON number from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @returns {mixed} The parsed JSON number.
- */
-private mixed json_decode_parse_number(mixed* parse) {
-    int from = parse[JSON_DECODE_PARSE_POS];
-    int to = -1;
-    int dot = -1;
-    int exp = -1;
-    int ch;
-    int next_ch;
-    string number;
+private varargs mixed json_decode_parse_string(mixed *parse, int initiator_checked) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  buffer result;
+  int result_len;
+  int pos, start, ch, esc;
 
-    ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-    if(ch == '-') {
-        next_ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS] + 1];
-        if(!next_ch) json_decode_parse_error(parse, "Unexpected end of data");
-        if(next_ch < '0' || next_ch > '9')
-            json_decode_parse_error(parse, "Unexpected character", next_ch);
-        json_decode_parse_next_char(parse);
+  if (!initiator_checked) {
+    ch = text[parse[JSON_DECODE_PARSE_POS]];
+    if (!ch)
+      json_decode_parse_error(parse, "Unexpected end of data");
+    if (ch != '"')
+      json_decode_parse_error(parse, "Unexpected character", ch);
+  }
+  parse[JSON_DECODE_PARSE_POS]++;
+
+  // Fast path: scan for the closing quote; a string without escapes is
+  // decoded straight out of the input with a single range slice.
+  pos = start = parse[JSON_DECODE_PARSE_POS];
+  while ((ch = text[pos]) != '"' && ch != '\\' && ch != 0)
+    pos++;
+
+  if (ch == 0)
+    json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+
+  if (ch == '"') {
+    parse[JSON_DECODE_PARSE_POS] = pos + 1;
+    if (pos == start)
+      return "";
+    return string_decode(text[start..pos - 1], "utf-8");
+  }
+
+  // Escapes present: build the result, seeded with the clean prefix
+  result = text[start..pos - 1] + allocate_buffer(64);
+  result_len = pos - start;
+
+  while (1) {
+    // Copy a run of plain characters in one slice
+    start = pos;
+    while ((ch = text[pos]) != '"' && ch != '\\' && ch != 0)
+      pos++;
+    if (pos > start)
+      json_append(ref result, ref result_len, text[start..pos - 1]);
+
+    if (ch == 0)
+      json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+
+    if (ch == '"') {
+      parse[JSON_DECODE_PARSE_POS] = pos + 1;
+      if (result_len < sizeof(result))
+        result = result[0..result_len - 1];
+      return string_decode(result, "utf-8");
     }
 
-    ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-    if(ch == '0') {
-        // 0 can only either be an direct int value 0, or 0e or 0E
-        next_ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS] + 1];
-        // 0 before EOF
-        if(next_ch == 0) {
-          json_decode_parse_next_char(parse);
-          return 0;
+    // Escape sequence
+    pos++;
+    ch = text[pos];
+
+    switch (ch) {
+      case 0:
+        json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+      case '"': esc = '"'; break;
+      case '\\': esc = '\\'; break;
+      case '/': esc = '/'; break;
+      case 'b': esc = '\b'; break;
+      case 'f': esc = 0x0c; break;
+      case 'n': esc = '\n'; break;
+      case 'r': esc = '\r'; break;
+      case 't': esc = '\t'; break;
+      case 'u': {
+        // Unicode escape \uXXXX (or a \uXXXX\uXXXX surrogate pair)
+        int code;
+
+        pos++;
+        code = json_decode_parse_hex4(parse, text, ref pos);
+
+        if ((code & 0xfffff800) == 0xd800) {
+          int high = code, low;
+
+          // A low surrogate (0xDC00-0xDFFF) may not appear first
+          if (code >= 0xdc00)
+            json_decode_parse_error_at(parse, pos - 6, "Invalid string, unexpected low surrogate");
+
+          if (text[pos] != '\\' || text[pos + 1] != 'u')
+            json_decode_parse_error_at(parse, pos, "Invalid string, missing surrogate pair");
+
+          pos += 2;  // Skip \u
+          low = json_decode_parse_hex4(parse, text, ref pos);
+
+          // The second escape must be a low surrogate
+          if ((low & 0xfffffc00) != 0xdc00)
+            json_decode_parse_error_at(parse, pos - 6, "Invalid string, invalid low surrogate");
+
+          code = 0x10000 + (high - 0xd800) * 0x400 + (low - 0xdc00);
         }
-        // only valid char here are .eE, continue parse
-        if(next_ch == '.' || next_ch == 'e' || next_ch == 'E') {
-          json_decode_parse_next_char(parse);
-        } else {
-          // consume until next non-whitespace
-          json_decode_skip_whitespaces(parse);
-          next_ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-          // cannot continue to be number.
-          if((next_ch >= '0' && next_ch <= '9') || next_ch == '-') json_decode_parse_error(parse, "Unexpected character", next_ch);
-          return 0;
-        }
+
+        // sprintf("%c") yields the codepoint as a UTF-8 string, whose
+        // raw bytes append directly to the result buffer
+        json_append(ref result, ref result_len, sprintf("%c", code));
+        continue;
+      }
+      default:
+        json_decode_parse_error_at(parse, pos, "Invalid escape sequence", ch);
     }
-    while(to == -1) {
-        ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-        switch(ch) {
-        case '.'        :
-            if(dot != -1 || exp != -1)
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            dot = parse[JSON_DECODE_PARSE_POS];
-            json_decode_parse_next_char(parse);
-            break;
-        case '0'        :
-        case '1'        :
-        case '2'        :
-        case '3'        :
-        case '4'        :
-        case '5'        :
-        case '6'        :
-        case '7'        :
-        case '8'        :
-        case '9'        :
-            json_decode_parse_next_char(parse);
-            break;
-        case 'e'        :
-        case 'E'        :
-            if(exp != -1)
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            exp = parse[JSON_DECODE_PARSE_POS];
-            json_decode_parse_next_char(parse);
-            break;
-        case '-'        :
-        case '+'        :
-            if(exp == parse[JSON_DECODE_PARSE_POS] - 1) {
-                json_decode_parse_next_char(parse);
-                break;
-            }
-            // Fallthrough
-        default         :
-            to = parse[JSON_DECODE_PARSE_POS] - 1;
-            if(dot == to || to < from)
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            break;
-        }
-    }
-    number = string_decode(parse[JSON_DECODE_PARSE_TEXT][from .. to], "utf-8");
-    if(dot != -1 || exp != -1)
-        return to_float(number);
-    else
-        return to_int(number);
+
+    json_append(ref result, ref result_len, ({ esc }));
+    pos++;
+  }
 }
 
-/**
- * @function json_decode_parse_value
- * Parses a JSON value from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @returns {mixed} The parsed JSON value.
- */
-private mixed json_decode_parse_value(mixed* parse) {
-    for(;;) {
-        int ch;
-        ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-        switch(ch) {
-        case 0          :
-            json_decode_parse_error(parse, "Unexpected end of data");
-        case '{'        :
-            return json_decode_parse_object(parse);
-        case '['        :
-            return json_decode_parse_array(parse);
-        case '"'        :
-            return json_decode_parse_string(parse, 1);
-        case '-'        :
-        case '0'        :
-        case '1'        :
-        case '2'        :
-        case '3'        :
-        case '4'        :
-        case '5'        :
-        case '6'        :
-        case '7'        :
-        case '8'        :
-        case '9'        :
-            return json_decode_parse_number(parse);
-        case ' '        :
-        case '\t'       :
-        case '\r'       :
-            json_decode_parse_next_char(parse);
-            break;
-        case 0x0c       :
-        case '\n'       :
-            json_decode_parse_next_line(parse);
-            break;
-        case 't'        :
-            if(json_decode_parse_at_token(parse, "true", 1)) {
-                json_decode_parse_next_chars(parse, 4);
-                return 1;
-            } else {
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        case 'f'        :
-            if(json_decode_parse_at_token(parse, "false", 1)) {
-                json_decode_parse_next_chars(parse, 5);
-                return 0;
-            } else {
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        case 'n'        :
-            if(json_decode_parse_at_token(parse, "null", 1)) {
-                json_decode_parse_next_chars(parse, 4);
-                return ([])[0] ; // undefined
-            } else {
-                json_decode_parse_error(parse, "Unexpected character", ch);
-            }
-        default         :
-            json_decode_parse_error(parse, "Unexpected character", ch);
-        }
-    }
-}
+private mixed json_decode_parse_number(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  int pos = parse[JSON_DECODE_PARSE_POS];
+  int from = pos;
+  int has_dot = 0;
+  int has_exp = 0;
+  int ch, next_ch;
+  string num;
 
-/**
- * @function json_decode_parse
- * Parses a JSON value from the given parse state.
- *
- * @param {mixed*} parse - The parse state array.
- * @returns {mixed} The parsed JSON value.
- */
-private mixed json_decode_parse(mixed* parse) {
-    mixed out = json_decode_parse_value(parse);
-    for(;;) {
-        int ch = parse[JSON_DECODE_PARSE_TEXT][parse[JSON_DECODE_PARSE_POS]];
-        switch(ch) {
-        case 0          :
-            return out;
-        case ' '        :
-        case '\t'       :
-        case '\r'       :
-            json_decode_parse_next_char(parse);
-            break;
-        case 0x0c       :
-        case '\n'       :
-            json_decode_parse_next_line(parse);
-            break;
-        default         :
-            json_decode_parse_error(parse, "Unexpected character", ch);
-        }
-    }
-}
+  ch = text[pos];
 
-/**
- * Deserializes a JSON string into an LPC value.
- *
- * @param {string} text - The JSON string to deserialize.
- * @returns {mixed} The deserialized LPC value.
- */
-mixed json_decode(string text) {
-    mixed* parse;
-    buffer endl = allocate_buffer(1);
-    endl[0] = 0;
+  // Handle negative sign
+  if (ch == '-') {
+    pos++;
+    next_ch = text[pos];
+    if (!next_ch)
+      json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+    if (next_ch < '0' || next_ch > '9')
+      json_decode_parse_error_at(parse, pos, "Unexpected character", next_ch);
+    ch = next_ch;
+  }
 
-    if(!text) {
+  // A leading zero may only be followed by '.', 'e'/'E', or a separator
+  if (ch == '0') {
+    pos++;
+    next_ch = text[pos];
+
+    if (next_ch != '.' && next_ch != 'e' && next_ch != 'E') {
+      if ((next_ch >= '0' && next_ch <= '9') || next_ch == '-')
+        json_decode_parse_error_at(parse, pos, "Unexpected character", next_ch);
+      parse[JSON_DECODE_PARSE_POS] = pos;
       return 0;
     }
+  }
 
-    parse = allocate(JSON_DECODE_PARSE_FIELDS);
-    parse[JSON_DECODE_PARSE_TEXT] = string_encode(text, "utf-8") + endl;
-    parse[JSON_DECODE_PARSE_POS] = 0;
-    parse[JSON_DECODE_PARSE_CHAR] = 1;
-    parse[JSON_DECODE_PARSE_LINE] = 1;
-    return json_decode_parse(parse);
+  // Scan digits, decimal point, and exponent; the text is sliced once
+  // at the end instead of being copied byte by byte.
+  while (1) {
+    ch = text[pos];
+
+    switch (ch) {
+      case '.':
+        if (has_dot || has_exp)
+          json_decode_parse_error_at(parse, pos, "Unexpected character", ch);
+        has_dot = 1;
+        pos++;
+
+        // A decimal point must be followed by at least one digit
+        ch = text[pos];
+        if (ch < '0' || ch > '9') {
+          if (!ch)
+            json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+          json_decode_parse_error_at(parse, pos, "Unexpected character", ch);
+        }
+        break;
+
+      case '0': case '1': case '2': case '3': case '4':
+      case '5': case '6': case '7': case '8': case '9':
+        pos++;
+        break;
+
+      case 'e':
+      case 'E':
+        if (has_exp)
+          json_decode_parse_error_at(parse, pos, "Unexpected character", ch);
+        has_exp = 1;
+        pos++;
+
+        // Optional +/- after the exponent
+        ch = text[pos];
+        if (ch == '+' || ch == '-')
+          pos++;
+
+        // An exponent must have at least one digit
+        ch = text[pos];
+        if (ch < '0' || ch > '9') {
+          if (!ch)
+            json_decode_parse_error_at(parse, pos, "Unexpected end of data");
+          json_decode_parse_error_at(parse, pos, "Unexpected character", ch);
+        }
+        break;
+
+      case '-':
+      case '+':
+        json_decode_parse_error_at(parse, pos, "Unexpected character", ch);
+
+      default:
+        // End of number
+        if (pos == from || (pos == from + 1 && (text[from] == '-' || text[from] == '.')))
+          json_decode_parse_error_at(parse, pos, "Invalid number");
+
+        parse[JSON_DECODE_PARSE_POS] = pos;
+
+        num = string_decode(text[from..pos - 1], "utf-8");
+        if (has_dot || has_exp)
+          return to_float(num);
+        return to_int(num);
+    }
+  }
 }
 
-private nosave nomask string unicode_pattern = "([\\x{80}-\\x{10FFFF}])";
+private mixed json_decode_parse_value(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  int ch;
+  int pos;
 
-/**
- * Serializes an LPC value into a JSON string.
- *
- * @param {mixed} value - The LPC value to serialize.
- * @param {mixed*} [pointers] - An optional array of pointers to handle
- *                               circular references.
- * @returns {string} The JSON string representation of the LPC value.
+  // Skip leading whitespace
+  json_decode_skip_ws(parse);
+
+  ch = text[parse[JSON_DECODE_PARSE_POS]];
+  switch (ch) {
+    case 0:
+      json_decode_parse_error(parse, "Unexpected end of data");
+    case '{':
+      return json_decode_parse_object(parse);
+    case '[':
+      return json_decode_parse_array(parse);
+    case '"':
+      return json_decode_parse_string(parse, 1);
+    case '-':
+    case '0':
+    case '1':
+    case '2':
+    case '3':
+    case '4':
+    case '5':
+    case '6':
+    case '7':
+    case '8':
+    case '9':
+      return json_decode_parse_number(parse);
+    case 't':
+      // Parse "true" - first char already matched by switch
+      pos = parse[JSON_DECODE_PARSE_POS];
+      if (text[pos + 1] == 'r' && text[pos + 2] == 'u' && text[pos + 3] == 'e') {
+        parse[JSON_DECODE_PARSE_POS] = pos + 4;
+        return 1;
+      }
+      json_decode_parse_error(parse, "Invalid token starting with 't'", ch);
+    case 'f':
+      // Parse "false" - first char already matched by switch
+      pos = parse[JSON_DECODE_PARSE_POS];
+      if (text[pos + 1] == 'a' && text[pos + 2] == 'l' && text[pos + 3] == 's' &&
+        text[pos + 4] == 'e') {
+        parse[JSON_DECODE_PARSE_POS] = pos + 5;
+        return 0;
+      }
+      json_decode_parse_error(parse, "Invalid token starting with 'f'", ch);
+    case 'n':
+      // Parse "null" - first char already matched by switch
+      pos = parse[JSON_DECODE_PARSE_POS];
+      if (text[pos + 1] == 'u' && text[pos + 2] == 'l' && text[pos + 3] == 'l') {
+        parse[JSON_DECODE_PARSE_POS] = pos + 4;
+        return ([])[0];  // undefined
+      }
+      json_decode_parse_error(parse, "Invalid token starting with 'n'", ch);
+    default:
+      json_decode_parse_error(parse, "Unexpected character", ch);
+  }
+}
+
+private mixed json_decode_parse(mixed *parse) {
+  buffer text = parse[JSON_DECODE_PARSE_TEXT];
+  mixed out = json_decode_parse_value(parse);
+
+  // Skip trailing whitespace
+  json_decode_skip_ws(parse);
+
+  // Should be at end of input
+  if (text[parse[JSON_DECODE_PARSE_POS]] != 0) {
+    json_decode_parse_error(parse, "Unexpected character after value",
+      text[parse[JSON_DECODE_PARSE_POS]]);
+  }
+
+  return out;
+}
+
+// Accept string or buffer - a buffer is parsed directly as UTF-8 bytes
+mixed json_decode(mixed text) {
+  mixed *parse;
+  buffer buf;
+
+  if (!text) {
+    return 0;
+  }
+
+  // The parser relies on a 0 sentinel byte terminating the input
+  if (bufferp(text)) {
+    buf = text;
+    if (sizeof(buf) == 0 || buf[<1] != 0)
+      buf += ({ 0 });
+  } else {
+    buf = to_buffer(text) + ({ 0 });
+  }
+
+  parse = allocate(JSON_DECODE_PARSE_FIELDS);
+  parse[JSON_DECODE_PARSE_TEXT] = buf;
+  parse[JSON_DECODE_PARSE_POS] = 0;
+
+  return json_decode_parse(parse);
+}
+
+/*
+ * Format a float as the shortest %g form that reads back as the same value,
+ * keeping a decimal point or exponent so it decodes as a float, not an int.
+ * JSON has no infinity or NaN; like JSON.stringify(), encode them as null.
  */
-varargs string json_encode(mixed value, mixed* pointers) {
+private string json_encode_float(float value) {
+  string out;
 
-
-    if(undefinedp(value))
-        return "null";
-    if(intp(value) || floatp(value))
-        return to_string(value);
-    if(stringp(value)) {
-        if(member_array('"', value) != -1)
-            value = replace_string(value, "\"", "\\\"");
-        value = sprintf("\"%s\"", value);
-        if(member_array('\\', value) != -1) {
-            value = replace_string(value, "\\", "\\\\");
-            if(strsrch(value, "\\\"") != -1)
-                value = replace_string(value, "\\\"", "\"");
-        }
-        if(member_array('\b', value) != -1)
-            value = replace_string(value, "\b", "\\b");
-        if(member_array(0x0c, value) != -1)
-            value = replace_string(value, "\x0c", "\\f");
-        if(member_array('\n', value) != -1)
-            value = replace_string(value, "\n", "\\n");
-        if(member_array('\r', value) != -1)
-            value = replace_string(value, "\r", "\\r");
-        if(member_array('\t', value) != -1)
-            value = replace_string(value, "\t", "\\t");
-        if(member_array(0x1b, value) != -1)
-          value = replace_string(value, "\x1b", "\\u001b");
-
-        // Unicode handling
-        while(pcre_match(value, unicode_pattern)) {
-            int codepoint;
-            string char_to_replace = pcre_extract(value, unicode_pattern)[0];
-            buffer utf8_buf = string_encode(char_to_replace, "UTF-8");
-
-            // Get the codepoint from the UTF-8 bytes
-            if(sizeof(utf8_buf) == 1) {
-                codepoint = utf8_buf[0];
-            } else if(sizeof(utf8_buf) == 2) {
-                codepoint = ((utf8_buf[0] & 0x1F) << 6) | (utf8_buf[1] & 0x3F);
-            } else if(sizeof(utf8_buf) == 3) {
-                codepoint = ((utf8_buf[0] & 0x0F) << 12) | ((utf8_buf[1] & 0x3F) << 6) | (utf8_buf[2] & 0x3F);
-            } else if(sizeof(utf8_buf) == 4) {
-                codepoint = ((utf8_buf[0] & 0x07) << 18) | ((utf8_buf[1] & 0x3F) << 12) |
-                            ((utf8_buf[2] & 0x3F) << 6) | (utf8_buf[3] & 0x3F);
-            }
-
-            if(codepoint <= 0xFFFF) {
-                value = pcre_replace(value, unicode_pattern, ({ sprintf("\\u%04X", codepoint) }));
-            } else {
-                // Encode as surrogate pair
-                int high = 0xD800 + ((codepoint - 0x10000) >> 10);
-                int low = 0xDC00 + ((codepoint - 0x10000) & 0x3FF);
-                value = pcre_replace(value, unicode_pattern, ({ sprintf("\\u%04X\\u%04X", high, low) }));
-            }
-        }
-
-        return value;
-    }
-
-    if(mapp(value)) {
-        string out;
-        int ix = 0;
-        if(pointers) {
-            // Don't recurse into circular data structures, output null for
-            // their interior reference
-            if(member_array(value, pointers) != -1)
-                return "null";
-            pointers += ({ value });
-        } else {
-            pointers = ({ value });
-        }
-        foreach(mixed k, mixed v in value) {
-            // Non-string keys are skipped because the JSON spec requires that
-            // object field names be strings.
-            if(!stringp(k))
-                continue;
-            if(ix++)
-                out = sprintf("%s,%s:%s", out, json_encode(k, pointers), json_encode(v, pointers));
-            else
-                out = sprintf("%s:%s", json_encode(k, pointers), json_encode(v, pointers));
-        }
-        if(!out || out == "")
-            return "{}";
-        return sprintf("{%s}", out);
-    }
-    if(pointerp(value)) {
-        if(sizeof(value)) {
-            string out;
-            int ix = 0;
-            if(pointers) {
-                // Don't recurse into circular data structures, output null for
-                // their interior reference
-                if(member_array(value, pointers) != -1)
-                    return "null";
-                pointers += ({ value });
-            } else {
-                pointers = ({ value });
-            }
-            foreach(mixed v in value)
-                if(ix++)
-                    out = sprintf("%s,%s", out, json_encode(v, pointers));
-                else
-                    out = json_encode(v, pointers);
-
-            if(!out || out == "")
-                return "[]";
-            return sprintf("[%s]", out);
-        } else {
-            return "[]";
-        }
-    }
-    // Values that cannot be represented in JSON are replaced by nulls.
+  // x - x is 0.0 for every finite x, and NaN for an infinity or a NaN
+  if (value - value != 0.0)
     return "null";
+
+  for (int precision = 1; precision <= 17; precision++) {
+    out = sprintf(sprintf("%%.%dg", precision), value);
+    if (to_float(out) == value)
+      break;
+  }
+
+  if (strsrch(out, ".") == -1 && strsrch(out, "e") == -1)
+    out += ".0";
+
+  return out;
+}
+
+private string json_encode_string(string value) {
+  buffer result, src;
+  int result_len = 0;
+  int len;
+  int i, start, ch;
+
+  // Convert to UTF-8 bytes once and scan the buffer: indexing an LPC
+  // string is codepoint-based (ICU) and O(i) per access, which made this
+  // loop O(n^2) for long strings.
+  src = to_buffer(value);
+  len = sizeof(src);
+
+  // Headroom for the quotes plus a few escapes
+  result = allocate_buffer(len + 8);
+  json_append(ref result, ref result_len, "\"");
+
+  for (i = 0; i < len; ) {
+    // Copy a run of plain ASCII in one slice
+    start = i;
+    while (i < len && (ch = src[i]) >= 0x20 && ch < 0x7f &&
+      ch != '"' && ch != '\\' && ch != '/')
+      i++;
+    if (i > start)
+      json_append(ref result, ref result_len, src[start..i - 1]);
+    if (i >= len)
+      break;
+
+    switch (ch) {
+      case '"': json_append(ref result, ref result_len, "\\\""); break;
+      case '\\': json_append(ref result, ref result_len, "\\\\"); break;
+      case '/': json_append(ref result, ref result_len, "\\/"); break;
+      case '\b': json_append(ref result, ref result_len, "\\b"); break;
+      case 0x0c: json_append(ref result, ref result_len, "\\f"); break;
+      case '\n': json_append(ref result, ref result_len, "\\n"); break;
+      case '\r': json_append(ref result, ref result_len, "\\r"); break;
+      case '\t': json_append(ref result, ref result_len, "\\t"); break;
+      default:
+        if (ch > 0x7f) {
+          // Lead byte of a multi-byte UTF-8 sequence: decode the
+          // codepoint, then escape it as \uXXXX (or a UTF-16
+          // surrogate pair for codepoints above the BMP).
+          int code, extra, k;
+
+          if ((ch & 0xe0) == 0xc0) { code = ch & 0x1f; extra = 1; } else if ((ch & 0xf0) == 0xe0) {
+            code = ch & 0x0f; extra = 2;
+          } else { code = ch & 0x07; extra = 3; }
+          for (k = 0; k < extra; k++) {
+            i++;
+            code = (code << 6) | (src[i] & 0x3f);
+          }
+
+          if (code > 0xffff) {
+            // JSON requires astral-plane codepoints to be written
+            // as a \uXXXX\uXXXX UTF-16 surrogate pair
+            int v = code - 0x10000;
+            json_append(ref result, ref result_len,
+              sprintf("\\u%04x\\u%04x",
+                0xd800 + (v >> 10), 0xdc00 + (v & 0x3ff)));
+          } else {
+            json_append(ref result, ref result_len, sprintf("\\u%04x", code));
+          }
+        } else {
+          // Control character (including \x1b): encode as \uXXXX
+          json_append(ref result, ref result_len, sprintf("\\u%04x", ch));
+        }
+        break;
+    }
+    i++;
+  }
+
+  json_append(ref result, ref result_len, "\"");
+
+  // Trim to actual size
+  if (result_len < sizeof(result))
+    result = result[0..result_len - 1];
+
+  return string_decode(result, "utf-8");
+}
+
+varargs string json_encode(mixed value, mixed *pointers) {
+  if (undefinedp(value))
+    return "null";
+  if (intp(value))
+    return to_string(value);
+  if (floatp(value))
+    return json_encode_float(value);
+  if (stringp(value)) {
+    return json_encode_string(value);
+  }
+  if (mapp(value)) {
+    string *parts = ({});
+
+    if (pointers) {
+      // Don't recurse into circular data structures, output null for
+      // their interior reference
+      if (member_array(value, pointers) != -1)
+        return "null";
+      pointers += ({ value });
+    } else {
+      pointers = ({ value });
+    }
+
+    foreach (mixed k, mixed v in value) {
+      // Non-string keys are skipped because the JSON spec requires that
+      // object field names be strings.
+      if (!stringp(k))
+        continue;
+      parts += ({ sprintf("%s:%s", json_encode_string(k), json_encode(v, pointers)) });
+    }
+
+    if (!sizeof(parts))
+      return "{}";
+
+    return sprintf("{%s}", implode(parts, ","));
+  }
+  if (arrayp(value)) {
+    if (sizeof(value)) {
+      string *parts = ({});
+
+      if (pointers) {
+        // Don't recurse into circular data structures, output null for
+        // their interior reference
+        if (member_array(value, pointers) != -1)
+          return "null";
+        pointers += ({ value });
+      } else {
+        pointers = ({ value });
+      }
+
+      foreach (mixed v in value) {
+        parts += ({ json_encode(v, pointers) });
+      }
+
+      return sprintf("[%s]", implode(parts, ","));
+    } else {
+      return "[]";
+    }
+  }
+  // Values that cannot be represented in JSON are replaced by nulls.
+  return "null";
 }
 
 #endif /* __STD_JSON_H */
