@@ -82,6 +82,15 @@ public int query_test_boot() {
   return test_boot;
 }
 
+// Set when something other than a live driver booted the lib: one of the
+// driver's tool binaries, which all predefine __DRIVER_TOOL__, or a headless
+// test boot. It rides on SIG_SYS_BOOT so listeners can skip boot-only work.
+#if defined(__DRIVER_TOOL__) || defined(__TEST_BOOT__)
+private nosave nomask int tool_boot = 1;
+#else
+private nosave nomask int tool_boot = 0;
+#endif
+
 /**
  * @returns {int} 1 if test-mode error suppression is currently active.
  */
@@ -192,7 +201,7 @@ protected void epilog(int _load_empty) {
   }
 
   // The boot daemon will have loaded by now from preload.
-  emit(SIG_SYS_BOOT);
+  emit(SIG_SYS_BOOT, tool_boot);
 }
 
 protected void log_error(string _file, string message) {
