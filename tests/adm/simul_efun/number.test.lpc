@@ -226,6 +226,10 @@ void setup() {
       // 20: (fails 5-15 AND %3) OR (matches =20) -> true
       ASSERT_EQ(1, evaluate_number(20, "5-15AND%3OR=20"));
     }),
+    test("AND binds tighter than OR", function() {
+      ASSERT_EQ(1, evaluate_number(1, "=1OR=2AND=3"));
+      ASSERT_EQ(0, evaluate_number(2, "=1OR=2AND=3"));
+    }),
     test("nested groups evaluate innermost first", function() {
       ASSERT_EQ(1, evaluate_number(12, "((10-20)AND%3)OR=99"));
     }),
@@ -235,6 +239,18 @@ void setup() {
     test("an unparseable condition errors", function() {
       string err = catch(evaluate_number(5, "garbage"));
       ASSERT_NE(0, err);
+    }),
+    test("an unclosed group errors", function() {
+      string err = catch(evaluate_number(5, "(>1AND<10"));
+      ASSERT_EQ("*Invalid condition format: (>1and<10\n", err);
+    }),
+    test("a stray closing parenthesis errors", function() {
+      string err = catch(evaluate_number(5, ">1)"));
+      ASSERT_EQ("*Invalid condition format: >1)\n", err);
+    }),
+    test("an operator with no right operand errors", function() {
+      string err = catch(evaluate_number(5, ">1AND"));
+      ASSERT_EQ("*Invalid condition format: >1and\n", err);
     }),
   }));
 

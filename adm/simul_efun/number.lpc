@@ -150,86 +150,93 @@ private int evaluate_simple_condition(int number, string condition) {
   error("Invalid condition format: " + condition);
 }
 
+// Forward declaration -- evaluate_operand() recurses into a parenthesised
+// group.
+private int evaluate_or(int number, mixed *state);
+
 /**
- * Splits a condition string on a delimiter word, but only where it
- * appears at the top level — occurrences nested inside parentheses `()`
- * or set brackets `[]` are left intact so grouping is honoured.
+ * Parses one operand at the state's position: a parenthesised group, or a
+ * simple condition running up to the next `and`, `or`, or `)`. Simple
+ * conditions hold no letters, so the first letter starts an operator.
  *
- * @param {string} str - The condition string to split.
- * @param {string} delim - The delimiter word ("and" or "or").
- * @returns {string*} The top-level segments, with the delimiter removed.
+ * @param {int} number - The number to evaluate.
+ * @param {mixed*} state - `({ condition, position })`; the position advances
+ *  past the operand.
+ * @returns {int} 1 if the operand is satisfied, 0 otherwise.
+ * @errors If a group is unbalanced or an operand is empty.
  */
-private string *split_top_level(string str, string delim) {
-  string *parts = ({});
-  int depth = 0, start = 0, len = strlen(str), dlen = strlen(delim), i;
+private int evaluate_operand(int number, mixed *state) {
+  string text = state[0];
+  int size = strlen(text);
+  int pos = state[1];
 
-  for(i = 0; i < len; i++) {
-    int c = str[i];
+  if(pos < size && text[pos] == '(') {
+    state[1] = pos + 1;
 
-    if(c == '(' || c == '[')
-      depth++;
-    else if(c == ')' || c == ']')
-      depth--;
-    else if(depth == 0 && i + dlen <= len && str[i..i+dlen-1] == delim) {
-      parts += ({ str[start..i-1] });
-      i += dlen - 1;
-      start = i + 1;
-    }
+    int result = evaluate_or(number, state);
+
+    if(state[1] >= size || text[state[1]] != ')')
+      error("Invalid condition format: " + text);
+
+    state[1]++;
+
+    return result;
   }
 
-  parts += ({ str[start..] });
-  return parts;
-}
+  int end = pos;
 
-// Forward declaration — evaluate_term() recurses into a parenthesised group.
-private int evaluate_or_expr(int number, string condition);
+  while(end < size && text[end] != ')' && (text[end] < 'a' || text[end] > 'z'))
+    end++;
 
-/**
- * Evaluates a single term: either a parenthesised sub-expression
- * (evaluated recursively) or a leaf simple condition.
- *
- * @param {int} number - The number to evaluate.
- * @param {string} condition - A single AND-operand.
- * @returns {int} 1 if the term is satisfied, 0 otherwise.
- */
-private int evaluate_term(int number, string condition) {
-  condition = trim(condition);
+  if(end == pos)
+    error("Invalid condition format: " + text);
 
-  if(condition[0] == '(' && condition[<1] == ')')
-    return evaluate_or_expr(number, condition[1..<2]);
+  state[1] = end;
 
-  return evaluate_simple_condition(number, condition);
+  return evaluate_simple_condition(number, text[pos..end - 1]);
 }
 
 /**
- * Evaluates an AND-expression: every top-level term must be true.
+ * Evaluates operands joined by `and`, which binds tighter than `or`.
  *
  * @param {int} number - The number to evaluate.
- * @param {string} condition - An OR-operand (an AND of terms).
- * @returns {int} 1 if all terms are satisfied, 0 otherwise.
+ * @param {mixed*} state - `({ condition, position })`; the position advances.
+ * @returns {int} 1 if every operand is satisfied, 0 otherwise.
  */
-private int evaluate_and_expr(int number, string condition) {
-  foreach(string term in split_top_level(condition, "and"))
-    if(!evaluate_term(number, term))
-      return 0;
+private int evaluate_and(int number, mixed *state) {
+  int result = evaluate_operand(number, state);
 
-  return 1;
+  while(state[0][state[1]..state[1] + 2] == "and") {
+    state[1] += 3;
+
+    int next = evaluate_operand(number, state);
+
+    result = result && next;
+  }
+
+  return result;
 }
 
 /**
- * Evaluates an OR-expression: at least one top-level AND-expression must
- * be true. OR binds loosest, so this is the compound-condition entry point.
+ * Evaluates `and` groups joined by `or`, the loosest operator. This is the
+ * compound-condition entry point.
  *
  * @param {int} number - The number to evaluate.
- * @param {string} condition - A compound condition.
- * @returns {int} 1 if any AND-expression is satisfied, 0 otherwise.
+ * @param {mixed*} state - `({ condition, position })`; the position advances.
+ * @returns {int} 1 if any group is satisfied, 0 otherwise.
  */
-private int evaluate_or_expr(int number, string condition) {
-  foreach(string term in split_top_level(condition, "or"))
-    if(evaluate_and_expr(number, term))
-      return 1;
+private int evaluate_or(int number, mixed *state) {
+  int result = evaluate_and(number, state);
 
-  return 0;
+  while(state[0][state[1]..state[1] + 1] == "or") {
+    state[1] += 2;
+
+    int next = evaluate_and(number, state);
+
+    result = result || next;
+  }
+
+  return result;
 }
 
 /**
@@ -300,7 +307,15 @@ private int evaluate_or_expr(int number, string condition) {
 int evaluate_number(int number, string condition) {
   // Strip all spaces and normalise operator case before parsing.
   condition = lower_case(replace_string(condition, " ", ""));
-  return evaluate_or_expr(number, condition);
+
+  mixed *state = ({ condition, 0 });
+  int result = evaluate_or(number, state);
+
+  // Anything left over, such as a stray ')', is malformed
+  if(state[1] != strlen(condition))
+    error("Invalid condition format: " + condition);
+
+  return result;
 }
 
 float diminish(mixed val, mixed scale) {
