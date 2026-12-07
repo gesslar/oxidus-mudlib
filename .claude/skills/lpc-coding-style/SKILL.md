@@ -694,13 +694,19 @@ zero step is an error either way: `data.pet.name` throws when there is no
 `"pet"` entry.
 
 **Optional chaining** is for a read where a step may legitimately be absent.
-`?.` gives undefined as soon as the value to its left is not a mapping, and
-the rest of the chain is skipped:
+Each `?.` gives undefined when the value to its left is not a mapping. It
+guards its own step only: the rest of the chain still runs, so every step
+that can receive undefined needs its own `?.`:
 
 ```lpc
 string pet_name = data?.pet?.name;      // undefined when there is no pet
 int count = totals?.[tp]?.kills;        // ?.[ ] for a bracket step
+
+data?.pet.name;                         // still throws when there is no pet
 ```
+
+A bracket step's key expression is evaluated either way: `data?.[make_key()]`
+calls `make_key()` even when `data` is undefined.
 
 Use `?.` only on the steps that can really be missing. It answers undefined
 for a step of the wrong type too (a string where a mapping belongs), so a `?.`
