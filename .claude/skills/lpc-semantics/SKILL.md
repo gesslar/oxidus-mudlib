@@ -148,6 +148,7 @@ Each of these compiles cleanly, passes a live smoke test, and reports nothing.
 
 Do not assert that a promise leaks, a frame never resumes, or a settle races
 without tracing it. Suspension state is inspectable at runtime — `async_info()`
-lists every parked frame with what it awaits, and awaited timers appear in
+lists every parked frame with what it awaits, `promise_info()` lists every
+pending promise by creating object and kind, and awaited timers appear in
 `call_out_info()` with `"<timer>"` in the function slot. Prefer that over
 reasoning about the scheduler.

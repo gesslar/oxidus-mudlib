@@ -648,6 +648,22 @@ number to look at when the mud feels sluggish under async load.
 A frame stops being listed the moment its object is destructed, and does not
 hold a suspension slot against live frames.
 
+`promise_info()` lists every **pending promise**, oldest first, whether or not
+a frame is suspended on it — one mapping each with `"object"` (the object whose
+code was running when the promise was made), `"kind"` (a `PROMISE_KIND_*` string
+from `<promise.h>`: `create`, `then`, `async`, `combinator`, `call_out`,
+`yield`, `io`, `external`) and `"age"` in seconds. It covers what
+`async_info()` cannot see: a `promise_create()` promise waiting on a callback,
+and a `promise_then()` chain nothing awaits. A chained promise belongs to the
+object that called `promise_then()`, so a callback chain is listed under the
+object waiting on it.
+
+It is a listing only — no entry contains the promise. A promise leaves the list
+when it settles or its last reference drops, and a destructed object's promises
+are not listed. A suspended async function appears in both `async_info()` and
+here under `async`; an awaited timer appears in both `call_out_info()` and here
+under `call_out`.
+
 ## Resource Limits
 
 Each suspended function holds a heap copy of its frame, so the number of

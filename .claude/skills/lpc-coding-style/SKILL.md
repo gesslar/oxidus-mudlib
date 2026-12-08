@@ -128,7 +128,34 @@ FluffOS LPC now supports C-style mixed declarations. Declare things close to whe
 
 ### Variables
 
-Prefer declaring locals near their first use inside the narrowest scope that makes sense. Group related locals together when it improves readability. Global variables may be declared anywhere before use; placing them together near the top of the file is still helpful for discoverability.
+Prefer declaring locals near their first use inside the narrowest scope that makes sense. Group related locals together when it improves readability.
+
+**Narrow means "as narrow as the variable's actual lifetime", not "as deep as it will go."** Declare a local in the innermost block that fully contains every use of it. If it is read after that block closes, it belongs at the outer scope:
+
+```lpc
+// WRONG — declared inside the if, but read after it closes.
+void report(object target) {
+  if(objectp(target)) {
+    string name = target->query_cap_name();
+  }
+
+  write(name + " reporting.\n");
+}
+
+// RIGHT — the lifetime spans the whole function, so declare it there.
+void report(object target) {
+  string name = "someone";
+
+  if(objectp(target))
+    name = target->query_cap_name();
+
+  write(name + " reporting.\n");
+}
+```
+
+The driver compiles the first form. That is not a reason to write it: a variable does not exist outside the braces it was declared in, and code is written as though that were enforced.
+
+Global variables may be declared anywhere before use; placing them together near the top of the file is still helpful for discoverability.
 
 Always use an explicit visibility modifier (`private`, `protected`, or `public`) on file-global variables. Global variables should be `private` by default. Only widen to `protected` or `public` when external objects or inheritors genuinely need direct access (which is rare — prefer accessor functions).
 
@@ -142,7 +169,33 @@ private nosave string *__cmd_history = ({});
 
 ### Functions
 
-Forward declarations at the top of the file are recommended when functions are referenced before their definitions. They are no longer strictly required by the driver but can improve clarity in larger files.
+Forward declarations go in one block at the top of the file, above every function body. The block lists every function the file introduces, so it works as the file's table of contents. It also makes each function available everywhere in the file: a bare reference (`fn`, `(: fn :)`, `(: fn, arg :)`) only compiles once the function is declared, and with the whole file declared up front there is never a mid-edit scramble to add the one that is missing.
+
+Four kinds of function get no prototype:
+
+- **Inherited functions**, including overrides of them (`setup()`, `base_setup()`, `mudlib_setup()`, `clean_up()` and the like). They are declared upstream.
+- **Driver applies** (`create()`, `init()`, `heart_beat()`, `valid_*()`). The driver calls them by name.
+- **Functions that arrive through an `#include`**. The included file declares them.
+- **Externally called hooks**: functions something outside the file calls by name, such as a command's `main()` or a signal handler named in `slot()`. Nothing in the file refers to them, so nothing needs them declared. One that the file also calls or references itself does get a prototype.
+
+Each prototype has the same signature, visibility and `varargs` as its definition, and sits on one line, as **Function Signatures** describes, so the block reads as a list:
+
+```lpc
+public varargs int parse_channel(string chan, string mesg, string name, int emote, int force);
+public varargs string prepare_message(object player, string channel, string message, mapping options);
+```
+
+### Function Signatures
+
+A function's signature, in its prototype and its definition alike, sits on one line. It is exempt from the line-width guide, and it is never broken into one parameter per line: kept whole, the signature reads as a single unit of name, parameters and opening brace, and split, it turns into a ragged column that is harder to read than the long line was.
+
+```lpc
+public varargs void finish_delay_cast(object tp, mixed fun, int serial, mixed args...) {
+```
+
+A signature that runs well past 100 columns is a prompt to look at the function, usually at how many parameters it takes, and not something to accommodate by wrapping.
+
+### Visibility
 
 Always use an explicit visibility modifier (`private`, `protected`, or `public`) on both forward declarations and function definitions. The modifiers mean:
 
@@ -198,6 +251,8 @@ Do **not** use an underscore `_` prefix to denote private functions — the `pri
 
 Do **not** name a local variable the same as any function in scope. This avoids shadowing and potential confusion. Choose a distinct name instead.
 
+A local that shares a function's name also hides the function from every bare reference below it (see **Function References**): `filter(obs, living)` passes the local, not the function.
+
 ### Unused Parameters
 
 When a function signature requires a parameter that the body does
@@ -217,6 +272,7 @@ elsewhere.
 When renaming a function (e.g., converting from `snake_case` to `camelCase`, or any other rename), you **must** search the entire codebase for all call-sites and update them. This includes:
 
 - Direct calls: `function_name()`
+- Function references: `function_name` passed bare, and `(: function_name :)`
 - `call_other` string references: `call_other(ob, "function_name")`
 - Arrow calls: `ob->function_name()`
 - String literals used as function names in mappings, callbacks, `call_out`, `evaluate`, signal slots, etc.
@@ -271,9 +327,31 @@ Always place a blank line **after** the closing of these control structures (unl
 - `switch` statements
 - `do` / `while` loops
 
-### Before `return`
+### Before exits
 
-Always place a blank line **before** a `return` statement, unless the `return` is the only statement in the block.
+Always place a blank line **before** an exit — `return`, `break` or `continue` — unless the exit is the only statement in its block.
+
+```lpc
+// The exit is the only statement in the block — no blank line.
+if(!objectp(target))
+  return 0;
+
+foreach(object ob in obs) {
+  if(!living(ob))
+    continue;
+
+  ob->heal(amount);
+}
+
+// The exit follows other statements — blank line first.
+case ATTACK:
+  apply_damage(target, dmg);
+  notify(target);
+
+  break;
+default:
+  break;
+```
 
 ### General
 
@@ -377,6 +455,91 @@ This matters in two places:
 
 2. **When you write or document a function**, describe the return value as **"returns undefined"** when that's what it does — not "returns 0". They're not interchangeable. A caller doing `if(!result)` accepts both, but `if(nullp(result))` only accepts genuine undefined. Precision in the description sets the right caller expectations.
 
+### Defaults for Undefined
+
+`a ?? b` gives `a` when `a` is defined, and `b` when it is undefined. `b` is
+only evaluated when it is needed. `a ??= b` assigns `b` only when `a` is
+undefined.
+
+```lpc
+int timeout = config.timeout ?? 60;
+string title = ob->query_title() ?? "the untitled";
+
+totals.kills ??= 0;
+```
+
+| Older form | With `??` |
+|---|---|
+| `nullp(x) ? fallback : x` | `x ?? fallback` |
+| `!nullp(m[key]) ? m[key] : fallback` | `m[key] ?? fallback` |
+| `if(nullp(m.count)) m.count = 0;` | `m.count ??= 0;` |
+
+Choose between `??` and `||` by which values count as "no answer":
+
+| Value of `a` | `a \|\| 5` | `a ?? 5` |
+|---|---|---|
+| undefined | `5` | `5` |
+| `0` | `5` | `0` |
+| `""` | `""` | `""` |
+
+A stored `0` is an answer, so a setting that may be set to `0` takes `??`.
+Use `||` when every falsy value should fall through.
+
+What counts as undefined, beyond a missing mapping key:
+
+- A call to a function the object does not have (`ob->no_such_fn()`).
+- A function that ends with `return undefined;`. One that falls off its end
+  returns `0`, which `??` keeps.
+- A local declared without a value, of any type. `int n;` is undefined until
+  it is assigned, so `n ?? 5` is `5`.
+- An optional chain that stopped early (`data?.pet?.name ?? "none"`); see
+  **Mapping Access**.
+
+`??` binds looser than arithmetic, comparison and `||`, and tighter than
+`? :`. `a + b ?? c` is `(a + b) ?? c`. Parenthesise the `??` when it sits
+inside a larger expression: `total + (bonus ?? 0)`.
+
+### Numeric Literals
+
+Group the digits of int and float literals with `_` so they're easier to
+read. The driver accepts `_` anywhere among the digits, including a float's
+fractional part. The convention is groups of three, counted outward from the
+decimal point. When you touch a file with ungrouped literals, add the
+separators.
+
+```lpc
+#define STANDARD_COST 10_000_000
+
+int reserve = 1_500_000;
+float ratio = 1_234.567_89;
+```
+
+Timestamps are the exception: write them ungrouped, so they read as the
+timestamps they are.
+
+```lpc
+#define RULES_SINCE 1092288953
+```
+
+### Formatting Floats
+
+`sprintf()` has two float formats, and they answer different questions:
+
+| Format | Prints | Use for |
+|---|---|---|
+| `%g` | the shortest form: `2.5`, `100`, `0.333333` | a float shown as a plain number |
+| `%.2f` | a fixed number of decimals: `2.50` | columns, money, anything that must line up |
+
+A bare `%f` always prints six decimals (`2.500000`), which is rarely what a
+player should see. Reach for `%g`, or give `%f` a precision. A template
+literal interpolates a float through `%g`, so `` `${ratio}` `` needs no
+`sprintf()`.
+
+`%g` keeps six significant digits and switches to exponent form outside that
+range: `1_500_000.0` prints as `1.5e+06`. For a float that can grow large, use
+`%.0f`, or convert it with `to_int()` first. A precision on `%g` counts
+significant digits, not decimals (`%.3g` of `1_234.5` is `1.23e+03`).
+
 ### Inline Type Annotations for Object Parameters
 
 When a function parameter is typed as `object` but you call methods
@@ -416,7 +579,7 @@ needs without adding a redundant doc comment.
 - Header includes come first.
 - **Don't include headers that are already auto-included via `<global.h>`** — the driver config sets `<global.h>` as the global include, and `/include/global.h` pulls in `<mudlib.h>`, `<dirs.h>`, `<colour.h>`, `<daemons.h>`, and several others. Re-including any of these is noise. If unsure whether a header is already in scope, grep `/include/global.h`.
 - Inherit statements, if necessary, follow header includes.
-- Forward declarations come next.
+- Forward declarations come next, in one block (see **Declarations**).
 - Global variables follow forward declarations.
 - Helper/utility functions placed at the bottom of the file.
 - Primary functions should be at the top of the file.
@@ -431,6 +594,55 @@ needs without adding a redundant doc comment.
 - Apply functions (like `init()`, `heart_beat()`) are special methods called by the driver — don't rename these.
 - Simulated efuns may be provided by the mudlib and called as global functions.
 
+### Function References
+
+A function is a value. Name it bare wherever a function is wanted: as an
+argument, in a variable, in an array or mapping.
+
+```lpc
+object *livings = filter(obs, living);
+
+call_out(finish_cast, 2, target);
+input_to(get_name);
+
+mapping handlers = ([ "attack": do_attack, "defend": do_defend ]);
+```
+
+This works for the file's own functions, inherited functions, sefuns, and
+efuns. The `(: fn :)` wrapper around a lone name is the older spelling. When
+you touch code that uses it, switch it over:
+
+| Older form | Bare reference |
+|---|---|
+| `filter(obs, (: living :))` | `filter(obs, living)` |
+| `filter(obs, (: living($1) :))` | `filter(obs, living)` |
+| `call_out((: finish_cast :), 2)` | `call_out(finish_cast, 2)` |
+| `evaluate(fn, a, b)` | `fn(a, b)` |
+
+`(: :)` is for the functionals a bare name cannot say:
+
+- **Bound arguments**: `(: finish_cast, target :)`.
+- **Expressions**: `(: $1->query_level() > 5 :)`, with `$(value)` to bind a
+  local into one.
+- **Another object's function**: `(: ob, "query_level" :)`.
+
+Call a function held in a variable directly: `fn(a, b)`. Keep `evaluate()`
+for a value that may or may not be a function, such as a property that holds
+either a string or a function that builds one.
+
+A bare reference needs the function declared above it. One to a function
+defined further down fails to compile with `Undefined variable`, so a file
+that passes its functions around carries forward declarations (see
+**Declarations**).
+
+**Identity.** A reference to a named function with no bound arguments is one
+value per object, however it is spelled and however many times it is
+written: `living == (: living :)`. A callback registered by name can be
+compared or removed by name, with nothing stored in between. A functional
+with bound arguments, or an expression functional, is a new value each time
+its expression runs. Store that one in a variable when it has to be compared
+or removed later.
+
 ### Inheritance and Object References
 
 - Use the available macros when inheriting (e.g., `inherit STD_ROOM;`).
@@ -443,8 +655,65 @@ needs without adding a redundant doc comment.
 - Use `copy()` when returning mappings or arrays to avoid reference issues, unless you want to share the reference.
 - Prefer explicit casting (e.g., `to_int()`, `to_string()`) over implicit type conversion.
 - Use varargs for optional parameters: `varargs void func(int required, int optional)`
-- The rest operator `...` can be used to handle variable argument lists, but only if the function is declared with `varargs`, and the syntax is `varargs void func(int required, int optional...)`.
-- The spread operator `...` can be used to handle variable argument lists, and the syntax is `func(x, arg....)` where `arg` is an array of arguments to be spread by the function.
+- The rest operator `...` on the last parameter collects the remaining arguments into an array. Always declare such a function `varargs`: `varargs void func(int required, mixed rest...)`. The driver accepts `...` without it; the style does not, since the arguments it collects are optional.
+- The spread operator `...` can be used to handle variable argument lists, and the syntax is `func(x, arg...)` where `arg` is an array of arguments to be spread by the function.
+
+### Mapping Access
+
+Read and write a mapping's fixed string keys with dot access: `m.key` is
+`m["key"]`.
+
+```lpc
+string name = data.name;
+int hp = data.stats.hp;
+
+data.stats.hp -= damage;
+data.last_seen = time();
+```
+
+| Bracket form | Dot access |
+|---|---|
+| `data["name"]` | `data.name` |
+| `data["stats"]["hp"]` | `data.stats.hp` |
+| `data["count"]++` | `data.count++` |
+
+Brackets stay for every key a bare word cannot say:
+
+- **Computed keys**: `data[key]`, `data[name + "_count"]`.
+- **Keys that are not strings**: `data[5]`, `data[tp]`.
+- **Keys that are not identifiers**: `data["last seen"]`, `data["pet-name"]`.
+- **Keys that match a `#define`**: the preprocessor expands the word before
+  the compiler sees it. With `#define level 5` in scope, `data.level` is a
+  syntax error. With `#define level rank` it compiles and reads
+  `data["rank"]`, with no warning.
+
+The two forms mix freely in one chain: `data.stats[stat]`.
+
+A missing key reads as undefined either way. Stepping *through* a missing or
+zero step is an error either way: `data.pet.name` throws when there is no
+`"pet"` entry.
+
+**Optional chaining** is for a read where a step may legitimately be absent.
+Each `?.` gives undefined when the value to its left is not a mapping. It
+guards its own step only: the rest of the chain still runs, so every step
+that can receive undefined needs its own `?.`:
+
+```lpc
+string pet_name = data?.pet?.name;      // undefined when there is no pet
+int count = totals?.[tp]?.kills;        // ?.[ ] for a bracket step
+
+data?.pet.name;                         // still throws when there is no pet
+```
+
+A bracket step's key expression is evaluated either way: `data?.[make_key()]`
+calls `make_key()` even when `data` is undefined.
+
+Use `?.` only on the steps that can really be missing. It answers undefined
+for a step of the wrong type too (a string where a mapping belongs), so a `?.`
+on a step that must exist hides the bug a plain `.` would report. It reads
+only; a write goes through `.` or brackets.
+
+Class members keep their own `.` and `->` access, unchanged.
 
 ### Call Methods
 
@@ -456,6 +725,54 @@ needs without adding a redundant doc comment.
 - Check for null with `nullp()` before operations that might fail on null values.
 - For user-provided objects, verify they exist with `objectp()` before use.
 - When dealing with user input, never trust it — sanitise it first.
+
+## Wrapping Long Calls
+
+When a call is too long for one line, put each argument on its own line
+indented one level. The closing `)` drops to its own line only when the final
+argument stands alone on a line. When the last argument trails naturally after
+other text, close on that same line:
+
+```lpc
+tp->simple_action("...message...", fish);  // bare final arg trails -> close here
+
+tp->simple_action("...a long message that "
+  "wraps across lines...",
+  int_string(distance * 5)
+);                                         // final arg stands alone -> ) alone
+```
+
+This is for calls. A function's own signature does not wrap (see **Function
+Signatures**).
+
+### Strings in Arrays and Mappings
+
+When a string in an array or a mapping wraps, its continuation lines sit
+flush with its first line, with no extra indent. That covers array
+elements and mapping keys (such as a weighted pool's entries). A mapping
+value can also wrap at the same level as its key, and a short value may
+trail the key's last line (`"...chimneys.": 10,`) or sit on the next line at
+the key's level. A blank line between entries separates them:
+
+```lpc
+smells = ({
+  "The air carries the smell of woodsmoke and baking bread, drifting up "
+  "from the communal ovens.",
+
+  "A salt breeze rolls up from the shore.",
+});
+
+weather = ([
+  "A thin grey rain settles over the rooftops and beads on the "
+  "chimneys.": 10,
+
+  "The wind drops, and the square goes still.": 2,
+]);
+```
+
+A string that wraps inside a function call, such as `set_long(...)`, is a
+call argument. Its continuation lines indent one level, as **Wrapping Long
+Calls** describes.
 
 ## Line Width
 
@@ -471,6 +788,25 @@ needs without adding a redundant doc comment.
 - If nothing structural helps and you must wrap, somewhere around
   80 columns is a reasonable guide — but use judgment, not a ruler.
 - This applies to LPC source files and LPML data files alike.
+
+The guide is mostly about function bodies. A body whose lines are
+consistently long is usually asking for its logic to be looked at again —
+chopped into steps, or given names that make it readable — and wrapping
+those lines only hides that.
+
+Some lines stay whole whatever their length, because each is one unit the
+reader takes in at a glance, and splitting it leaves ugly concatenation
+that no longer looks like what it produces:
+
+- A function signature, prototype or definition (see **Function
+  Signatures**).
+- A literal that draws something, like a full-width rule of `=`, or a row of
+  a table or sheet laid out to mirror its output.
+- A block of lines built as a picture of the output (headers, separators,
+  aligned fields). Its lines line up with each other, and wrapping one breaks
+  the shape for all of them.
+- A `switch` drawn as a lookup table, one aligned `case` per row. The rows
+  are the table, so each case stays whole with its columns aligned.
 
 ## Performance Considerations
 

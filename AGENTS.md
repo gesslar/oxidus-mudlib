@@ -118,6 +118,10 @@ this driver and preferred where they read better:
 - **Optional chaining** — `?.` is read-only (illegal as an lvalue)
 - **Nullish coalescing** — `??` / `??=` fire on genuine undefined; `||` and `??`
   differ only on `0`
+- **Bare function references** — a function is a value: `filter(obs, living)`,
+  `call_out(finish_cast, 2)`. `(: :)` is for bound arguments and expressions.
+  The function must be declared above the reference
+- **Digit separators** — `1_500_000`, `1_234.567_89`; timestamps stay ungrouped
 - **Default-argument functionals** — `varargs int f(int x: (: 1 :))`; the
   functional is resolved at the call boundary, the body sees the value
 - **String-to-buffer promotion** — a string, or an array of ints 0..255, converts
@@ -247,13 +251,25 @@ Every function and file-global carries an explicit `private` / `protected` /
 
 - Blank line **after** a closing `if`/loop/`switch` block, unless the next line
   is itself a closing brace
-- Blank line **before** `return`, unless it's the only statement in the block
+- Blank line **before** an exit (`return`, `break`, `continue`), unless it's the
+  only statement in its block
 
 ### Line Width
 
 Don't over-wrap. Most lines land under 80 columns naturally; a 90-column line
 in a block of one-liners beats an awkwardly broken one. When a line is genuinely
 hard to read, fix it structurally (extract a variable), not with a line break.
+
+A function signature, in its prototype and its definition, stays on one line
+and is never split one parameter per line. Drawn tables and text laid out to
+mirror their output stay whole too.
+
+### Forward Declarations
+
+One block at the top of the file lists every function the file introduces,
+one prototype per line. Not listed: inherited functions, driver applies,
+functions that arrive through an `#include`, and hooks called only from
+outside the file (a command's `main()`, a slotted signal handler).
 
 ### Example from codebase
 
