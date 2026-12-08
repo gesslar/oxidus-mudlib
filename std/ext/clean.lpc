@@ -45,7 +45,8 @@ void set_debug_clean(int i) {
  * clean-up. Refuses in every case that would make destructing the
  * object unsafe or premature — it has an environment, is a user or
  * interactive, is flagged no-clean, still has outstanding
- * references, has pending call_outs (commands/daemons), or contains
+ * references, has pending call_outs or promises (commands/daemons),
+ * or contains
  * items that must persist. When none of those hold, it emits a
  * `cleaning_up` event, empties its inventory into the void, removes
  * itself, and destructs.
@@ -103,7 +104,7 @@ protected int clean_up(int refs) {
   }
 
   // If we are a command or we are a daemon, we need to not clean up if
-  // we have any pending call_outs. We'll try again later.
+  // we have any pending call_outs or promises. We'll try again later.
   if(call_if(this_object(), "is_command") || call_if(this_object(), "is_daemon")) {
     mixed *calls;
 
@@ -112,6 +113,13 @@ protected int clean_up(int refs) {
 
     if(sizeof(calls)) {
       if(__debug_clean) debug("   ⌛ %O cleaning up later because it has pending call_outs.", this_object());
+      return CLEAN_LATER;
+    }
+
+    // Same for async functions of ours suspended at an await; destructing
+    // now would abandon them mid-flight.
+    if(sizeof(filter(promise_info(), (: $1["object"] == $2 :), this_object()))) {
+      if(__debug_clean) debug("   ⌛ %O cleaning up later because it has pending promises.", this_object());
       return CLEAN_LATER;
     }
   }
