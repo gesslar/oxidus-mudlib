@@ -1037,6 +1037,11 @@ public int valid_override(string _file, string _efun_name, string mainfile) {
   if(mainfile == `${ADM_OBJ_SIMUL_EFUN}.lpc`)
     return 1;
 
+  // The master reaches past the sefun overrides too. At boot the driver
+  // allows that unasked, as there is no master yet; a reload asks us.
+  if(mainfile == `${DIR_ADM_OBJ}master.lpc`)
+    return 1;
+
   if(starts_with(mainfile, DIR_ADM_SIMUL_EFUN))
     return 1;
 
