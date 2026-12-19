@@ -417,7 +417,8 @@ varargs mixed *intersection(mixed *arr1, mixed *arr2, function f) {
  *
  * @param {mixed*} arr1 - First array to check
  * @param {mixed*} arr2 - Second array to check
- * @param {function} [compare] - Optional comparison function taking (array_element, search_element)
+ * @param {function} [compare] - Optional comparison function taking
+ *  (array_element, search_element)
  * @returns {int} 1 if arrays have at least one element in common, 0 otherwise
  *
  * @example
