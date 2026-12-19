@@ -696,17 +696,24 @@ Provides an example code snippet demonstrating usage.
 
 **Syntax:** `@example` followed by code on subsequent lines
 
-```c
+When the code is wrapped in a code fence, the fence is always tagged `lpc`:
+
+```lpc
 /**
  * Transfers items between two containers.
  *
  * @example
+ * ```lpc
  * int moved = transfer_items(player, chest, "gold_coin", 100);
  * if(moved < 100) {
  *     write("Could only move " + moved + " coins.");
  * }
+ * ```
  */
 ```
+
+If you meet a fence in an LPCDoc block that is untagged or tagged `c`, change
+it to `lpc`.
 
 ### `@deprecated`
 
