@@ -19,7 +19,7 @@ You are helping create virtual items and mobs for Oxidus. Virtual objects are da
 
 ## Architecture
 
-```
+```text
 VIRTUAL_D (adm/daemons/virtual.lpc)
     │
     ├── Extension routing: .food → modules/virtual/food.lpc

@@ -56,7 +56,7 @@ non-conforming documentation while working, fix it.
 LPCDoc comments must be placed directly before the code element they document
 and follow this structure:
 
-```c
+```lpc
 /**
  * Description of the element (function, variable, etc.)
  *
@@ -85,7 +85,7 @@ For functions, document:
 
 Example:
 
-```c
+```lpc
 /**
  * Calculates the total damage based on attack power and defence.
  *
@@ -108,7 +108,7 @@ For variables, document:
 
 Example:
 
-```c
+```lpc
 /**
  * Maximum health points allowed for any player character.
  *
@@ -136,7 +136,7 @@ Documents a function parameter.
 A hyphen (`-`) is **required** between the parameter name and its
 description.
 
-```c
+```lpc
 /**
  * @param {int} attack - The attack power value.
  * @param {string} target - The name of the target.
@@ -162,7 +162,7 @@ fix the signature.
 
 Wrap the parameter name in brackets to indicate it is optional.
 
-```c
+```lpc
 /**
  * @param {mapping} [options] - Optional configuration settings.
  */
@@ -172,7 +172,7 @@ Wrap the parameter name in brackets to indicate it is optional.
 
 Append `=value` inside the brackets to document a default.
 
-```c
+```lpc
 /**
  * @param {string} [which="door"] - The specific door to unlock.
  */
@@ -185,7 +185,7 @@ int unlock(string which) {
 
 In FluffOS, parameters passed by reference can be documented with `&`.
 
-```c
+```lpc
 /**
  * @param {int} &value - A reference to an integer that will be
  *                       modified.
@@ -208,7 +208,7 @@ Always use the LPC-style trailing form `{type...}` — the marker mirrors
 the declaration, where `...` follows the type. This is the normative
 form for this project:
 
-```c
+```lpc
 /**
  * @param {mixed...} arg - Optional trailing arguments forwarded to
  *                         the callback.
@@ -225,7 +225,7 @@ convert it to `{type...}` when you encounter it.
 Do **not** write the marker after the name — this does not register as
 variadic:
 
-```c
+```lpc
 /**
  * @param {mixed} arg... - WRONG: the ... is treated as description
  *                         text, not a variadic marker.
@@ -240,7 +240,7 @@ Documents the return value of a function.
 
 Do **not** use a hyphen between the type and the description.
 
-```c
+```lpc
 /**
  * @returns {int} The calculated damage amount.
  */
@@ -249,7 +249,7 @@ Do **not** use a hyphen between the type and the description.
 When a function may return different types depending on conditions, use a
 union type.
 
-```c
+```lpc
 /**
  * @returns {object | string} The entity if found, or an error
  *                            message.
@@ -288,7 +288,7 @@ A plain function that builds a promise and hands it back declares the promise
 itself, so that is what the tag names. Writing `@returns {mapping}` there is
 the same mistake in the other direction.
 
-```c
+```lpc
 /**
  * @returns {int} 1 if the act ran to completion, or 0 if it was cancelled.
  */
@@ -310,7 +310,7 @@ what a rejection means, and — for a function whose every path throws — that 
 never fulfils at all. That last case is `{void}`, and its `@throws` carries
 the real information.
 
-```c
+```lpc
 /**
  * @returns {void} Never fulfils.
  * @throws Always -- once the answer is known to be no.
@@ -352,7 +352,7 @@ Where `param_name` is the name of a parameter in the function signature
 and `type` is the type it should be narrowed to when the function
 returns a truthy value.
 
-```c
+```lpc
 /**
  * @param {mixed} arg
  * @returns {arg is string}
@@ -364,7 +364,7 @@ When this function is called inside a conditional, the language server
 narrows the tested variable to the predicate type within the true
 branch:
 
-```c
+```lpc
 void test() {
     mixed o;
     if(stringp(o)) {
@@ -381,7 +381,7 @@ predicate only informs the language server's flow analysis.
 Type predicates work with any valid type, including primitives,
 composites, and object file paths:
 
-```c
+```lpc
 /**
  * @param {mixed} arg
  * @returns {arg is mixed*}
@@ -403,7 +403,7 @@ return value implies a type guarantee about a parameter is a
 candidate. A description may follow the predicate to document the
 return value for human readers:
 
-```c
+```lpc
 /**
  * Returns the original object if it is a user, otherwise 0.
  *
@@ -419,7 +419,7 @@ object get_user(object ob) {
 Preprocessor defines are resolved in type predicates, so you can use
 macros as the target type:
 
-```c
+```lpc
 #define STD_USER "/std/user.lpc"
 
 /**
@@ -434,7 +434,7 @@ int is_user(object ob);
 A `mixed` parameter whose real contract is a union should be annotated
 as that union, even though the signature says `mixed`:
 
-```c
+```lpc
 /**
  * @param {string | buffer} str - The header bytes or text.
  */
@@ -463,7 +463,7 @@ stack trace. This is the mechanism for recoverable exceptions.
 
 **Syntax:** `@throws Description of the condition`
 
-```c
+```lpc
 /**
  * @throws If the configuration file was not found.
  */
@@ -482,7 +482,7 @@ that distinction.
 
 **Syntax:** `@errors Description of the condition`
 
-```c
+```lpc
 /**
  * @errors If the crafter lacks required skills.
  * @errors If components are missing or of insufficient quality.
@@ -501,7 +501,7 @@ Documents the type of a variable or expression.
 
 #### Variable annotation
 
-```c
+```lpc
 /**
  * @type {int} Maximum health points for a player.
  */
@@ -518,7 +518,7 @@ mapping resistances = ([ "fire": 10, "cold": 5, "physical": 3 ]);
 
 You can annotate an expression inline to assert its type.
 
-```c
+```lpc
 object p = /** @type {"/std/player.lpc"} */(get_player());
 ```
 
@@ -528,7 +528,7 @@ The `@type` tag can also be used inline in a function signature to
 narrow an `object` parameter for the LSP. Place it as a comment
 immediately before the parameter:
 
-```c
+```lpc
 mixed main(/** @type {STD_PLAYER} */ object caller, string str) {
 ```
 
@@ -546,7 +546,7 @@ in the inheriting file.
 
 **Syntax:** `@var {type} Description`
 
-```c
+```lpc
 /**
  * @var {([ string: int ])} Inherited mapping of skill names to
  *                          levels.
@@ -566,7 +566,7 @@ IntelliSense for the defined type.
 
 #### Simple type alias
 
-```c
+```lpc
 /**
  * @typedef {int | string} Identifier
  */
@@ -578,7 +578,7 @@ Use `@property` tags to define the members of the type. This is the
 "shape definer" — it lets you describe what keys a mapping or data
 structure is expected to have, along with their types.
 
-```c
+```lpc
 /**
  * @typedef PlayerData
  * @property {string} name - The player's display name.
@@ -591,7 +591,7 @@ structure is expected to have, along with their types.
 
 You can then use the typedef name in other annotations:
 
-```c
+```lpc
 /**
  * @param {string} player_name - The name to look up.
  * @returns {PlayerData} The player's data record.
@@ -606,7 +606,7 @@ mapping get_player_data(string player_name) {
 Object paths used within `@typedef` are resolved by the language
 server, giving you full IntelliSense when referencing those types:
 
-```c
+```lpc
 /**
  * @typedef PartyMember
  * @property {"/std/player.lpc"} player - The player object.
@@ -622,7 +622,7 @@ Use this to describe the expected signature of callback parameters.
 
 **Syntax:** `@callback name`
 
-```c
+```lpc
 /**
  * @callback sort_func
  * @param {mixed} a - The first element to compare.
@@ -638,7 +638,7 @@ immediately above the class/struct definition.
 
 **Syntax:** `@property {type} name - Description`
 
-```c
+```lpc
 /**
  * Represents an item available for purchase.
  *
@@ -667,7 +667,7 @@ starts a new signature — the `@param` and `@returns` tags that follow
 it belong to that overload until the next `@overload` or the end of
 the comment.
 
-```c
+```lpc
 /**
  * Sends a direct message to the specified object.
  *
@@ -722,7 +722,7 @@ description of what to use instead.
 
 **Syntax:** `@deprecated Description or replacement`
 
-```c
+```lpc
 /**
  * @deprecated Use query_experience() instead.
  */
@@ -738,7 +738,7 @@ describe its purpose.
 
 **Syntax:** `@file path/to/file.lpc`
 
-```c
+```lpc
 /**
  * @file /d/area/monsters/dragon.lpc
  *
@@ -753,7 +753,7 @@ Creates a reference to another function, file, or resource.
 
 **Syntax:** `@see reference`
 
-```c
+```lpc
 /**
  * @see check_crafting_skills
  * @see /std/container.lpc
@@ -764,7 +764,7 @@ Creates a reference to another function, file, or resource.
 
 Indicates that a function overrides an inherited definition.
 
-```c
+```lpc
 /**
  * @override
  * @param {string} msg - The message to receive.
@@ -785,7 +785,7 @@ This is particularly useful in LPC where `inherit` is common —
 rather than duplicating documentation across overrides, you can
 inherit it and only document what changes.
 
-```c
+```lpc
 /**
  * @inheritdoc
  */
@@ -798,7 +798,7 @@ void create() {
 You can also add to the inherited documentation. Your description
 and any additional tags are merged with the parent's:
 
-```c
+```lpc
 /**
  * @inheritdoc
  * Also initialises the combat subsystem.
@@ -833,7 +833,7 @@ Documents the visibility of a function or variable. These tags are
 useful when the visibility cannot be inferred from the code or when
 you want to be explicit.
 
-```c
+```lpc
 /**
  * @private
  * @param {string} name - The name to validate.
@@ -851,7 +851,7 @@ wrapped in `{@link ...}`.
 
 **Syntax:** `{@link reference}`
 
-```c
+```lpc
 /**
  * This method works like {@link other_function} but has improved
  * performance.
@@ -878,13 +878,13 @@ wrapped in `{@link ...}`.
 For objects of specific types, use the closest matching `STD_*` macro rather
 than a raw file path:
 
-```c
+```lpc
 {STD_MACRO}
 ```
 
 If no macro exists, fall back to a full path:
 
-```c
+```lpc
 {"/path/to/object.lpc"}
 ```
 
@@ -917,13 +917,13 @@ shallower later, because a new call needs it, is churn it should have avoided.
 
 For class or struct instances, prefix with `class` or `struct`:
 
-```c
+```lpc
 {class ShopItem}
 ```
 
 For arrays of class instances:
 
-```c
+```lpc
 {class ShopItem*}
 ```
 
@@ -931,7 +931,7 @@ For arrays of class instances:
 
 For arrays of a specific type:
 
-```c
+```lpc
 {type*}
 ```
 
@@ -940,7 +940,7 @@ Example: `{string*}` for string array
 Typed arrays work with any type — primitives, named objects, classes,
 and other composites:
 
-```c
+```lpc
 {("/std/player.lpc")*}      // array of named objects
 {([ string: int ])*}      // array of mappings
 {class ShopItem*}          // array of class instances
@@ -950,7 +950,7 @@ and other composites:
 
 For mappings with specific key/value types:
 
-```c
+```lpc
 {([ keytype: valuetype ])}
 ```
 
@@ -960,7 +960,7 @@ Example: `{([ string: int ])}` for string->int mapping
 
 For values that could be multiple types:
 
-```c
+```lpc
 {type1 | type2}
 ```
 
@@ -974,7 +974,7 @@ see [Null (`0`)](#null-0).
 
 For function references with signature:
 
-```c
+```lpc
 {function(paramtype1, paramtype2): returntype}
 ```
 
@@ -984,13 +984,13 @@ Example: `{function(int, int): int}`
 
 For optional parameters:
 
-```c
+```lpc
 @param {type} [name] - Description
 ```
 
 With default values:
 
-```c
+```lpc
 @param {type} [name=default] - Description
 ```
 
@@ -1002,7 +1002,7 @@ Use `undefined` to distinguish between a legitimate `0` return and a
 "not found" result. Combine it with the pipe union operator for
 multiple possible return types:
 
-```c
+```lpc
 @returns {int | undefined} The score, or undefined if not found.
 ```
 
@@ -1013,7 +1013,7 @@ declared `mapping` signals failure by returning `0`, because the
 language has no separate null literal. Document that with the literal
 type `0`, never with `int`:
 
-```c
+```lpc
 @returns {mapping | 0} The parsed headers, or 0 if invalid.
 ```
 
@@ -1025,7 +1025,7 @@ literal `0` *is* assignable to the reference types. Only `0` is:
 
 Parameters that accept an absent value take the same form:
 
-```c
+```lpc
 @param {string | 0} addr - The resolved address, or 0 on failure.
 ```
 
@@ -1039,7 +1039,7 @@ function actually returns. The spellings are not interchangeable.
 Reserve plain `int` for values that are genuinely numeric across their
 whole range, including sentinels that are real integers:
 
-```c
+```lpc
 @returns {int} The marker offset, or -1 when absent.
 ```
 
@@ -1048,7 +1048,7 @@ whole range, including sentinels that are real integers:
 For cases where any type is acceptable and you want to document this
 explicitly, distinct from `mixed`:
 
-```c
+```lpc
 @param {*} value - Any value to be stored.
 ```
 
@@ -1056,7 +1056,7 @@ explicitly, distinct from `mixed`:
 
 Tuples are represented as arrays with the member types within:
 
-```c
+```lpc
 ({ string, int, float })
 ```
 
@@ -1064,7 +1064,7 @@ Tuples are represented as arrays with the member types within:
 
 Complex data structures can use nested type annotations:
 
-```c
+```lpc
 {([ string: ([ string: int ]) ])}
 ```
 
@@ -1079,7 +1079,7 @@ Complex data structures can use nested type annotations:
 
 ## Example Documentation for Complex Function
 
-```c
+```lpc
 /**
  * Transfers items between two containers.
  *
@@ -1105,7 +1105,7 @@ Complex data structures can use nested type annotations:
 
 Classes should be documented to describe their properties:
 
-```c
+```lpc
 /**
  * Represents a parsed GMCP message with its components.
  *
@@ -1178,7 +1178,7 @@ it needs.
 
 File headers should use this format:
 
-```c
+```lpc
 /**
  * @file /std/living/boon.lpc
  *
@@ -1235,7 +1235,7 @@ single-line comments that control the type checker's behaviour.
 
 Suppresses all diagnostics on the immediately following line.
 
-```c
+```lpc
 // @lpc-ignore - ignore int to string assignment error
 string foo = 123;
 ```
@@ -1245,7 +1245,7 @@ string foo = 123;
 Disables all diagnostics for the entire file. Must be placed at the
 top of the file.
 
-```c
+```lpc
 // @lpc-nocheck
 ```
 
@@ -1255,7 +1255,7 @@ Asserts that the next line produces a diagnostic. If the expected
 error does **not** occur, the directive itself becomes an error.
 Useful for intentional type violations.
 
-```c
+```lpc
 // @lpc-expect-error: method does not exist
 o->foo();
 ```

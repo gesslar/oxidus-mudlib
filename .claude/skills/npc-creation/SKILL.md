@@ -9,7 +9,7 @@ You are helping create and modify NPCs/monsters for Oxidus. Follow the `lpc-codi
 
 ## Architecture Overview
 
-```
+```text
 STD_NPC (std/living/npc.lpc)               — NPC base: heartbeat, set_level, death detect
   └── STD_BODY                            — inherits skills, combat, vitals, wealth, etc.
 
@@ -29,7 +29,7 @@ LOOT_D (adm/daemons/loot.lpc)              — loot drop resolution on death
 
 ### Inheritance Chain
 
-```
+```text
 STD_MONSTER (std/mobs/monster.lpc)
   └── STD_NPC (std/living/npc.lpc)
         └── STD_BODY (std/living/body.lpc)
@@ -109,7 +109,7 @@ forest's virtual server, and returns 0.
 
 ### Virtual Compile Flow
 
-```
+```text
 Request: mob/wild_boar  (or anything.mob)
   → VIRTUAL_D routes on the leading directory, or on a .mob extension
   → mob.lpc virtual module reads /d/mobs/wild_boar.lpml

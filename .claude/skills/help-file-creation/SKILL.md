@@ -30,7 +30,7 @@ Help files are plain text files stored without extension in `doc/` subdirectorie
 
 Help files are **plain text**. No structured markup system — just write readable content.
 
-```
+```text
 The following preferences are available to be configured via the 'set' command:
 
 auto_tune - what channels, if any, to auto-tune upon login
@@ -119,7 +119,7 @@ Run via the `autodoc scan` developer command.
 ### Example: Player Help File
 
 File: `doc/general/combat`
-```
+```text
 Combat in the game is initiated by using the 'attack' command on a target.
 
 Once in combat, your character will automatically attack each round. You can
@@ -136,7 +136,7 @@ See also: commands
 ### Example: Developer Help File
 
 File: `doc/help/developer/virtual_objects`
-```
+```text
 Virtual objects are data-driven objects loaded from definition files rather
 than compiled LPC source.
 

@@ -9,7 +9,7 @@ This skill covers the **outgoing** side of GMCP — sending data FROM the MUD TO
 
 ## Architecture Overview
 
-```
+```text
 Game code (vitals, combat, inventory, chat, etc.)
        │
        ▼

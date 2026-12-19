@@ -137,7 +137,7 @@ For two-digit parsing: `$[TYPE][SUBJECT_NUMBER][PARTICIPANT_NUMBER][SUFFIX]` —
 
 When the subject and participant are the same person and the subject has already been mentioned, reflexive pronouns are used automatically:
 
-```
+```lpc
 "$N $vkick $No"
 // Actor: "You kick yourself."     (not "You kick you.")
 // Others: "Bob kicks himself."    (not "Bob kicks Bob.")
@@ -149,7 +149,7 @@ This only triggers when both reference the same `who[]` entry and the subject ha
 
 ### simple_action
 
-```
+```text
 Actor ← compose_message(actor, msg, who, obs)
 Actor's inventory ← compose_message(null, msg, who, obs)
 Room (excluding actor) ← compose_message(null, msg, who, obs)
@@ -157,7 +157,7 @@ Room (excluding actor) ← compose_message(null, msg, who, obs)
 
 ### targetted_action
 
-```
+```text
 Actor ← compose_message(actor, msg, who, obs)
 Target ← compose_message(target, msg, who, obs)
 Actor's inventory ← compose_message(null, msg, who, obs)

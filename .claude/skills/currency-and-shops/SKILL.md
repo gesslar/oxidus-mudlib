@@ -9,7 +9,7 @@ You are helping work with the Oxidus currency, wealth, and shop systems. Follow 
 
 ## Architecture Overview
 
-```
+```text
 CURRENCY_D (adm/daemons/currency.lpc)     — currency registry, conversion
   |
   v
@@ -32,7 +32,7 @@ LOOT_D (adm/daemons/loot.lpc)             — loot/coin drops on death
 
 From `adm/etc/default.lpml`:
 
-```
+```lpml
 CURRENCY: [
     ["copper",   1   ],
     ["silver",   10  ],
@@ -371,7 +371,7 @@ Triggered when a loot item has `query_loot_property("autovalue") == true`.
 
 Wealth changes send GMCP from `adjust_wealth()` and `wipe_wealth()`:
 
-```
+```text
 Package: "Char.Status"
 Label:   "wealth"
 Payload: ([ currency_name: sprintf("%d", amount) ])

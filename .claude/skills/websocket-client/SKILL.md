@@ -9,7 +9,7 @@ You are helping create or modify WebSocket client daemons for Oxidus. These are 
 
 ## Architecture Overview
 
-```
+```text
 STD_DAEMON + EXT_HTTP
   └── STD_WS_CLIENT (std/daemon/websocket_client.lpc) — base WebSocket client
         └── Your daemon (e.g., adm/daemons/my_ws.lpc)
@@ -20,7 +20,7 @@ STD_DAEMON + EXT_HTTP
 
 ## Required Include
 
-```c
+```lpc
 #include <websocket.h>
 ```
 
@@ -30,7 +30,7 @@ This provides WebSocket state constants, opcodes, and close codes.
 
 Inherit `STD_WS_CLIENT` and implement callback functions:
 
-```c
+```lpc
 #include <websocket.h>
 
 inherit STD_WS_CLIENT;
@@ -81,7 +81,7 @@ void websocket_handle_shutdown() {
 
 ### Connecting
 
-```c
+```lpc
 protected nomask mapping websocket_connect(string url)
 ```
 
@@ -99,7 +99,7 @@ The connection process is asynchronous: DNS resolution, TCP connect, then HTTP u
 
 ### Sending Messages
 
-```c
+```lpc
 protected nomask varargs int websocket_message(int frame_opcode, mixed args...)
 ```
 
@@ -117,14 +117,14 @@ All outgoing frames are masked (as required by RFC 6455 for clients).
 
 ### Convenience Functions
 
-```c
+```lpc
 protected nomask void send_ping()              // Send a ping frame
 protected nomask void send_pong(string payload) // Send a pong frame (auto-called on ping receipt)
 ```
 
 ### Closing
 
-```c
+```lpc
 varargs protected nomask int websocket_close(int code, string reason)
 ```
 
@@ -132,14 +132,14 @@ Sends a close frame and shuts down. Both parameters are optional:
 - `code` defaults to `WS_CLOSE_NORMAL` (1000)
 - `reason` defaults based on the code (e.g., `"Disconnecting"` for 1000)
 
-```c
+```lpc
 websocket_close();                                    // Normal close
 websocket_close(WS_CLOSE_GOING_AWAY, "Shutting down"); // Going away
 ```
 
 ### Shutdown
 
-```c
+```lpc
 protected nomask void shutdown_websocket()
 ```
 
@@ -178,7 +178,7 @@ For `websocket_handle_text_frame(mixed payload)`:
 
 For binary, ping, pong, and continuation callbacks, `frame_info` contains:
 
-```c
+```lpc
 ([
   "fin"            : 128,           // FIN bit (0x80 if final frame)
   "opcode"         : WS_*_FRAME,    // Frame opcode
@@ -193,7 +193,7 @@ For binary, ping, pong, and continuation callbacks, `frame_info` contains:
 
 The `server` mapping (a `protected nosave` variable) tracks connection state:
 
-```c
+```lpc
 ([
   "fd"              : 5,                    // Socket file descriptor
   "start_time"      : 1234567890.123,       // Connection start time
@@ -271,7 +271,7 @@ WSS URLs (`wss://`) are automatically handled:
 
 Many WebSocket services require periodic heartbeats. Use `call_out` to send pings:
 
-```c
+```lpc
 void websocket_handle_connected() {
   start_heartbeat();
 }
@@ -290,7 +290,7 @@ void do_heartbeat() {
 
 ## Reconnection Pattern
 
-```c
+```lpc
 private nosave int reconnect_delay = 5;
 
 void websocket_handle_shutdown() {
@@ -308,7 +308,7 @@ void websocket_handle_connected() {
 
 The `shutdown()` apply sends a normal close frame. The `mudlib_unsetup()` apply sends a going-away close:
 
-```c
+```lpc
 void shutdown() {
   websocket_close();  // WS_CLOSE_NORMAL
 }

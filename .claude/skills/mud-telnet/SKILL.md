@@ -61,7 +61,7 @@ string — send it verbatim at the account prompt.
 
 After connecting you'll see the login banner, then:
 
-```
+```text
 Login as which account?        <- send: character@account
 Please enter your password:    <- send: the password
 ```

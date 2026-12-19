@@ -9,7 +9,7 @@ You are helping work with the Oxidus SQLite3 database system. Follow the `lpc-co
 
 ## Architecture Overview
 
-```
+```text
 FluffOS db package (db_connect/db_exec/db_fetch/db_close efuns)
   └── DB_D — /adm/daemons/db.lpc
         ├── REST API: rest(method, url, data, callback)
@@ -46,7 +46,7 @@ The `.tbl` file is the *only* thing that creates a database — DB_D registers n
 
 The format is one table per line:
 
-```
+```text
 table_name=column_definition_clause
 ```
 
@@ -54,7 +54,7 @@ The right side is **the contents of the SQLite `CREATE TABLE` parens** — DB_D 
 
 Example — `/adm/etc/db/bank.tbl`:
 
-```
+```text
 balance=id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL,time INTEGER NOT NULL
 activity=id INTEGER PRIMARY KEY NOT NULL, time INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, amount INTEGER NOT NULL, FOREIGN KEY(name) REFERENCES balance(name)
 ```
@@ -177,7 +177,7 @@ For large result sets. DB_D appends `LIMIT DB_CHUNK_SIZE OFFSET N` and recursive
 
 **The callback shape on success differs from `query()`.** The callback receives the raw stitched `db_fetch()` output, **not** collated mappings. Specifically: each chunk's portion of the array starts with `db_fetch(fd, 0)` (the column-name row) followed by data rows. So for a 350-row query with `DB_CHUNK_SIZE=100`, the callback gets 4 chunks worth of `({ headers, row1..row100 })` concatenated — that's **4 header rows** interleaved with 350 data rows, not one. Concretely:
 
-```
+```lpc
 ({
   ({"id","name","amount"}),    // headers from chunk 1
   ({1,"Alice",100}),

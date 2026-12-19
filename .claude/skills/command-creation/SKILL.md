@@ -35,7 +35,7 @@ You are helping create or modify commands for Oxidus. Commands are LPC files tha
 
 ## Inheritance Hierarchy
 
-```
+```text
 STD_OBJECT
   └── STD_CMD (std/cmd/cmd.lpc) — base command class
         └── STD_ACT (std/cmd/act.lpc) — action commands, includes EXT_CHECKS

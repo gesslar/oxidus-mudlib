@@ -9,7 +9,7 @@ This skill covers the **incoming** side of GMCP (Generic MUD Communication Proto
 
 ## Architecture Overview
 
-```
+```text
 Client sends GMCP telopt
        │
        ▼
