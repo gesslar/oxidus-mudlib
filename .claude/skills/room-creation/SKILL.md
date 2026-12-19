@@ -11,7 +11,7 @@ You are creating rooms for Oxidus. Rooms use a function-based API — prefer cal
 
 Rooms use a layered inheritance chain for area organisation:
 
-```
+```text
 STD_ROOM                            <- Base room class
   +-- d/{area}/{area_base}.c        <- Area base (sets zone, terrain)
        +-- d/{area}/{room}.c        <- Individual room (exits, descriptions)
@@ -23,7 +23,7 @@ Each layer uses a different setup function to avoid overriding parent setup.
 
 The room class calls these functions in order during initialisation:
 
-```c
+```text
 mudlib_setup()       -> Internal library setup (don't override)
 base_setup()         -> Rare — foundational defaults
 pre_setup_0..4()     -> Pre-setup hooks (area bases use these)

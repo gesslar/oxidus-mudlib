@@ -224,7 +224,7 @@ int save_body() {
 
 The `save_to_string()` output (via `save_variable()`) produces an LPC-encoded string. The mapping structure:
 
-```
+```lpc
 ([
   "#base_name#": "/obj/weapon/sword",
   "#vars#": ([

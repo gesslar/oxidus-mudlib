@@ -9,7 +9,7 @@ You are helping work with the Oxidus consumable system. Follow the `lpc-coding-s
 
 ## Architecture Overview
 
-```
+```text
 EXT_USES (std/ext/uses.lpc)         — base use-count tracking
   ├── EXT_EDIBLE (std/ext/edible.lpc)  — eat/nibble mechanics (protected)
   └── EXT_POTABLE (std/ext/potable.lpc) — drink/sip mechanics (protected)

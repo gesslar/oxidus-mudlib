@@ -42,7 +42,7 @@ Filenames always end in `.test.lpc`.
 
 Every test file MUST begin with `// @lpc-nocheck`:
 
-```c
+```lpc
 // @lpc-nocheck
 /**
  * @file /tests/...
@@ -54,7 +54,7 @@ The LPC LSP can't trace through the assertion macros' inheritance chain and prod
 
 ## Test File Structure
 
-```c
+```lpc
 // @lpc-nocheck
 /**
  * @file /tests/adm/simul_efun/uniform_array.test.lpc
@@ -128,7 +128,7 @@ All four fail the test the same way. Prefer `ASSERT_EQ`/`ASSERT_NE` where there 
 
 Each test directory needs a `runner.lpc`. Minimum content:
 
-```c
+```lpc
 inherit STD_TEST_RUNNER;
 ```
 
@@ -155,7 +155,7 @@ Output uses raw ANSI (green ✔ for passing files, red ✘ for failures) so it w
 
 Tests that intentionally trigger errors are first-class. The master suppresses caught-error logging while a test runner is active:
 
-```c
+```lpc
 test("empty input errors", function() {
   string err = catch(base64_encode(""));
   ASSERT_NE(0, err);
@@ -181,7 +181,7 @@ Only `caught=1` errors are suppressed — uncaught errors (real crashes, runner 
 
 Use `pending(description, [reason])` instead of `test(...)` to register a test that's listed in the suite but not executed. Useful for buggy boundaries you've identified but don't want to block the suite on, or behaviour that's intentionally unimplemented.
 
-```c
+```lpc
 describe("insert", ({
   test("inserts at head", function() { ... }),
   test("inserts at tail", function() { ... }),
@@ -204,7 +204,7 @@ This is the right tool when you want a **known-broken** behaviour visible in the
 
 ## Worked Example
 
-```c
+```lpc
 // @lpc-nocheck
 /**
  * @file /tests/adm/simul_efun/base64.test.lpc
@@ -258,7 +258,7 @@ LPC distinguishes between the integer `0` and a genuinely **undefined** value. T
 
 **Implication:** if you're testing a function's null-arg path (typically guarded by `assert_arg(!nullp(x), …)` or `if(nullp(x))`), passing `0` will *not* trigger that path. Use `undefined`:
 
-```c
+```lpc
 // Wrong — passes 0; the function accepts it as a valid value
 string err = catch(every(({ 1, 2 }), 0));
 ASSERT_NE(0, err);  // FAILS — 0 is a legitimate value criterion
@@ -272,7 +272,7 @@ ASSERT_NE(0, err);
 `0` from `undefined` via `nullp()`, so a literal `0` will not match a value that
 is genuinely undefined. A mapping miss is the usual way to trip over this:
 
-```c
+```lpc
 // Wrong — the miss is undefined, not int 0
 ASSERT_EQ(0, COLOUR_D->query_colour_cache()["{{poison}}"]);
 
@@ -290,7 +290,7 @@ When describing return values in tests, comments, or docs, use **"returns undefi
 
 FluffOS has **functionals** and **anonymous functions**, not closures, and the difference is not pedantry — a closure captures its enclosing environment, and these capture nothing whatsoever. Not read-only, not by value: an enclosing local is simply **not in scope**, and touching one is a **compile error**, not a runtime surprise.
 
-```c
+```lpc
 // None of these compile:
 int count = 0;
 each(({ 1, 2, 3 }), function(int n) { count++; });
@@ -303,7 +303,7 @@ function g = (: $1 + x :);                       // Illegal to use local variabl
 
 Anything a functional needs must be **bound into it explicitly** — `$(EXPR)` at creation, or an argument at call time:
 
-```c
+```lpc
 int x = 42;
 
 f = (: $1 + $(x) :);                 // bound at creation
@@ -314,7 +314,7 @@ evaluate(function(int n, int v) { return n + v; }, 1, x);   // bound as an argum
 
 **Accumulating:** a bound `int` cannot work, because the copy is what gets incremented. A bound array or mapping can, because the functional holds the same structure the caller does:
 
-```c
+```lpc
 int *acc = ({ 0 });
 
 each(({ 1, 2, 3 }), (: $(acc)[0]++ :));
@@ -323,7 +323,7 @@ ASSERT_EQ(3, acc[0]);                       // works -- shared structure
 
 That keeps the accumulator local to the test. The alternative is a `private nosave` file-level variable reset at the top of each test, which is what to use when several tests or helpers need to see it:
 
-```c
+```lpc
 private nosave int _count;
 
 void setup() {
@@ -367,7 +367,7 @@ inside an anonymous function, and `async function() {…}` does not parse. So an
 `atest()` body is a functional that *calls an async lfun and hands back its
 promise*, with the assertions living in that lfun after its awaits:
 
-```c
+```lpc
 private async void check_visits_every_element();   // prototypes must agree
                                                    // about async
 void setup() {
@@ -399,7 +399,7 @@ forever. Override `async_timeout()` in a test file whose work legitimately
 takes longer. `with_timeout(p, secs)` is the same mechanism exposed for use
 inside a body, on any individual await you do not trust:
 
-```c
+```lpc
 mixed rows = await with_timeout(SOME_D->fetch(), 3);
 ```
 

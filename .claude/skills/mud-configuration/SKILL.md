@@ -152,7 +152,7 @@ These are typically set in `config.lpml` (not defaults):
 ## How to Add a New Configuration Key
 
 1. **Add the default value** in `/adm/etc/default.lpml`:
-   ```
+   ```lpml
    MY_NEW_KEY: "default_value",
    ```
 
@@ -162,7 +162,7 @@ These are typically set in `config.lpml` (not defaults):
    ```
 
 3. **To override locally**, add to `/adm/custom/config.lpml` (create if it doesn't exist):
-   ```
+   ```lpml
    {
      MY_NEW_KEY: "local_override",
    }

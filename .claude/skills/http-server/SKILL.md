@@ -9,7 +9,7 @@ You are helping create or modify HTTP server daemons for Oxidus. These are LPC d
 
 ## Architecture Overview
 
-```
+```text
 STD_DAEMON + EXT_HTTP
   └── STD_HTTP_SERVER (std/daemon/http_server.lpc) — base HTTP server
         └── Your daemon (e.g., adm/daemons/my_server.lpc)
@@ -20,7 +20,7 @@ STD_DAEMON + EXT_HTTP
 
 ## Required Include
 
-```c
+```lpc
 #include <http.h>
 ```
 
@@ -28,7 +28,7 @@ STD_DAEMON + EXT_HTTP
 
 Inherit `STD_HTTP_SERVER`, set the port, start listening, and implement `http_handle_request()`:
 
-```c
+```lpc
 #include <http.h>
 
 inherit STD_HTTP_SERVER;
@@ -85,7 +85,7 @@ void http_handle_request(int fd, mapping client) {
 
 ### Response Sending
 
-```c
+```lpc
 protected nomask void send_http_response(int fd, mapping client)
 ```
 
@@ -101,7 +101,7 @@ Builds and sends an HTTP/1.1 response based on `client["http"]["response"]`. The
 
 Each connected client is tracked in a mapping:
 
-```c
+```lpc
 ([
   "host" : "192.168.1.100",          // Client IP
   "port" : 54321,                     // Client port
@@ -148,7 +148,7 @@ These are sent automatically with every response:
 
 ## Configuration Options
 
-```c
+```lpc
 set_listen_port(8080);               // Port to listen on
 set_option("deflate", 1);            // Enable deflate compression for clients that accept it
 set_option("tls", 1);               // Enable TLS (requires cert files)
@@ -195,7 +195,7 @@ If `http_handle_request()` is not defined, a `501 Not Implemented` response is s
 
 ## The `http_handle_request` Handler
 
-```c
+```lpc
 void http_handle_request(int fd, mapping client)
 ```
 
@@ -218,7 +218,7 @@ request timed out first.
 returns and answers a rejection with a 500, so a handler is free to await a
 database query, a file read, or an outbound request before responding:
 
-```c
+```lpc
 async void http_handle_request(int fd, mapping client) {
   mapping upstream = await HTTPC_D->fetch("GET", UPSTREAM_URL);
 
@@ -253,7 +253,7 @@ Two things to know:
 
 ## Minimal Example
 
-```c
+```lpc
 #include <http.h>
 
 inherit STD_HTTP_SERVER;
@@ -276,7 +276,7 @@ void http_handle_request(int fd, mapping client) {
 
 ## JSON API Example
 
-```c
+```lpc
 #include <http.h>
 
 inherit STD_HTTP_SERVER;

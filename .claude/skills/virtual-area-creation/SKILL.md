@@ -21,7 +21,7 @@ Virtual areas are used for large open environments: forests, tunnels, wastes, ca
 
 ## Architecture
 
-```
+```text
 VIRTUAL_D (adm/daemons/virtual.lpc)
     │
     ▼
@@ -69,7 +69,7 @@ The coordinate string is passed as an argument to `virtual_setup()`.
 
 ASCII maps use rooms at even positions and connection symbols at odd positions:
 
-```
+```text
 O-O-O-O
 |/|   |
 O-O X-O

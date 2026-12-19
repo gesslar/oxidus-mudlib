@@ -11,7 +11,7 @@
  * @returns {map is mixed*} 1 if valid, 0 otherwise
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *pairs = ({ ({"a", 1}), ({"b", 2}) });
  * if(valid_seq(pairs, 1)) write("Valid map!\n");
  * ```
@@ -36,7 +36,7 @@ varargs int valid_seq(mixed map, int non_empty) {
  * @returns {int} The size of the sequential map after the operation
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * seq_set(ref usermap, "alice", 26); // Updates alice to 26, returns 2
  * seq_set(ref usermap, "charlie", 35); // Adds charlie, returns 3
@@ -65,7 +65,7 @@ int seq_set(mixed ref *map, mixed key, mixed value) {
  * @returns {mixed} The value associated with the key, or null if not found
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * int age = seq_get(usermap, "alice"); // Returns 25
  * int unknown = seq_get(usermap, "charlie"); // Returns 0
@@ -94,7 +94,7 @@ mixed seq_get(mixed *map, mixed key) {
  * @returns {int} 1 if key exists, 0 otherwise
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * if(seq_has(usermap, "alice")) {
  *   write("Alice is in the map!\n");
@@ -124,7 +124,7 @@ int seq_has(mixed *map, mixed key) {
  * @returns {int} 1 if key was found and removed, 0 if key didn't exist
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}, {"charlie", 35}});
  * seq_delete(ref usermap, "bob"); // Returns 1, removes bob
  * seq_delete(ref usermap, "david"); // Returns 0, key didn't exist
@@ -152,7 +152,7 @@ int seq_delete(mixed ref *map, mixed key) {
  * @param {mixed} &map - The sequential map to clear
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * seq_clear(ref usermap); // Returns 0, map becomes ({})
  * ```
@@ -171,7 +171,7 @@ void seq_clear(mixed ref *map) {
  * @returns {mixed*} Array of all keys
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * mixed *keys = seq_keys(usermap); // Returns ({"alice", "bob"})
  * ```
@@ -190,7 +190,7 @@ mixed *seq_keys(mixed *map) {
  * @returns {mixed*} Array of all values
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *usermap = ({{"alice", 25}, {"bob", 30}});
  * mixed *values = seq_values(usermap); // Returns ({25, 30})
  * ```
@@ -212,7 +212,7 @@ mixed *seq_values(mixed *map) {
  * @returns {mixed*} A sequential map containing all key-value pairs from the mapping
  *
  * @example
- * ```c
+ * ```lpc
  * mapping stats = (["hp":100, "sp":50, "ep":75]);
  * mixed *seq = seq_from_mapping(stats);
  * // Results in: ({{"hp", 100}, {"sp", 50}, {"ep", 75}})
@@ -244,7 +244,7 @@ mixed *seq_from_mapping(mapping m) {
  * @returns {mapping} A mapping containing all key-value pairs from the sequential map
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *seq = ({{"name", "sword"}, {"damage", 15}, {"weight", 5}});
  * mapping item_data = seq_to_mapping(seq);
  * // Results in: (["name":"sword", "damage":15, "weight":5])

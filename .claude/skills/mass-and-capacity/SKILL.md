@@ -31,7 +31,7 @@ All three are config-gated: they only enforce constraints when `mud_config("USE_
 
 When `adjust_mass(delta)` is called on an object that has an environment:
 
-```
+```text
 adjust_mass(delta) on object
   ├─ env->ignore_mass()? YES → skip mass propagation
   │                       NO  → env->adjust_mass(delta) — cascades up
@@ -145,7 +145,7 @@ Pre-move validation:
 
 ### move(mixed dest) — Transactional
 
-```
+```text
 move(dest)
   ├─ allow_move(dest) → returns error code on failure
   ├─ If USE_MASS:

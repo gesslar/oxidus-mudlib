@@ -54,7 +54,7 @@ Canadian English generally follows British spelling for most words, with some Am
 
 ## File Structure
 
-```
+```text
 doc/wiki/src/content/docs/
 ├── index.mdx              # Home/splash page
 ├── systems/
@@ -84,7 +84,7 @@ Optional fields:
 
 Use fenced code blocks with language identifiers:
 
-````
+````md
 ```lpc
 inherit STD_OBJECT;
 
@@ -103,14 +103,14 @@ Also use standard identifiers: `c`, `json`, `json5`, `yaml`, `bash`, `js`, etc.
 ### Code block features (Expressive Code)
 
 Title/filename:
-````
+````md
 ```lpc title="adm/daemons/loot.lpc"
 // code here
 ```
 ````
 
 Line highlighting:
-````
+````md
 ```lpc {3-5}
 // lines 3-5 will be highlighted
 ```

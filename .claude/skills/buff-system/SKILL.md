@@ -15,7 +15,7 @@ The boon/curse system provides buffs and debuffs for living objects in Oxidus. B
 
 Boons and curses are stored in separate mappings with identical structure:
 
-```
+```lpc
 boon = ([
     "class" : ([
         "type" : ([

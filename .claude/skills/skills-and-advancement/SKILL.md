@@ -9,7 +9,7 @@ You are helping work with the Oxidus skill and advancement systems. Follow the `
 
 ## Architecture Overview
 
-```
+```text
 skills.lpc (std/living/skills.lpc)           — nested skill tree, use-based improvement
 advancement.lpc (std/living/advancement.lpc) — per-living XP/level state
 advance.lpc (adm/daemons/advance.lpc)        — TNL formula, kill_xp, earn_xp
@@ -61,7 +61,7 @@ A private `find_skill_node(string skill)` helper walks the dot-path and returns 
 
 The tree lives under `SKILLS.learnable` in `adm/etc/default.lpml`:
 
-```
+```text
 combat
   defence: dodge, parry
   melee: attack, bludgeoning, piercing, slashing, unarmed

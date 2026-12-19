@@ -9,7 +9,7 @@ You are helping work with the Oxidus equipment system. Follow the `lpc-coding-st
 
 ## Architecture Overview
 
-```
+```text
 STD_ITEM
   ├── STD_WEAPON  (std/equip/weapon.lpc)     — weapons with damage
   └── STD_EQUIP   (std/equip/equip.lpc)      — base wearable

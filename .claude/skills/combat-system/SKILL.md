@@ -9,7 +9,7 @@ You are helping work with the Oxidus combat system. Follow the `lpc-coding-style
 
 ## Architecture Overview
 
-```
+```text
 body.lpc
   └── combat.lpc          — attack loop, threat, hit chance, AC, defence
         └── damage.lpc     — deliver/receive damage formulas
@@ -26,7 +26,7 @@ death.lpc (daemon)         — signal listener for SIG_PLAYER_DIED/REVIVED
 
 ### Inheritance Chain
 
-```
+```text
 body.lpc → combat.lpc → damage.lpc
 npc.lpc  → body.lpc (STD_BODY)
 ```
@@ -36,7 +36,7 @@ npc.lpc  → body.lpc (STD_BODY)
 `combat_round()` is rescheduled by `next_round()` via `call_out_walltime` at
 `__attack_speed` seconds. There is no random jitter on the interval.
 
-```
+```text
 combat_round()
   ├── is_dead() / hp <= 0        — bail, stopping combat on the hp case
   ├── clean_up_enemies()         — remove dead/gone enemies

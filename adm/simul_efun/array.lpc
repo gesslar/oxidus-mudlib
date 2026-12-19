@@ -130,7 +130,7 @@ varargs mixed *splice(mixed *arr, int start, int delete_count, mixed *items_to_a
  * @returns {mixed*} New array with elements in reverse order
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *nums = ({1, 2, 3, 4});
  * nums = reverse_array(nums); // Returns ({4, 3, 2, 1})
  * ```
@@ -367,7 +367,7 @@ float *reverse_sort_float(float *list) {
  * @returns {mixed*} New array containing elements found in both input arrays
  *
  * @example
- * ```c
+ * ```lpc
  * // Simple intersection of string arrays
  * string *weapons1 = ({"sword", "axe", "spear"});
  * string *weapons2 = ({"bow", "spear", "sword"});
@@ -417,11 +417,12 @@ varargs mixed *intersection(mixed *arr1, mixed *arr2, function f) {
  *
  * @param {mixed*} arr1 - First array to check
  * @param {mixed*} arr2 - Second array to check
- * @param {function} [compare] - Optional comparison function taking (array_element, search_element)
+ * @param {function} [compare] - Optional comparison function taking
+ *  (array_element, search_element)
  * @returns {int} 1 if arrays have at least one element in common, 0 otherwise
  *
  * @example
- * ```c
+ * ```lpc
  * // Check if any weapons match between two arrays
  * string *weapons1 = ({"sword", "axe", "mace"});
  * string *weapons2 = ({"bow", "axe", "dagger"});
@@ -573,7 +574,7 @@ varargs mixed *slice(mixed *arr, int start, int end) {
  * @returns {mixed} Final accumulated value
  *
  * @example
- * ```c
+ * ```lpc
  * int *nums = ({1, 2, 3, 4});
  * // Sum all numbers
  * int sum = reduce(nums, (: $1 + $2 :), 0);
@@ -773,7 +774,7 @@ mixed eject(mixed ref *arr, int index) {
  * @errors If the first argument is not an array
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *fruits = ({"apple", "banana", "orange"});
  * int removed_at = eject_value(ref fruits, "banana"); // Returns 1, fruits becomes ({"apple", "orange"})
  * int not_found = eject_value(ref fruits, "grape"); // Returns -1, fruits remains unchanged
@@ -807,7 +808,7 @@ varargs int eject_value(mixed ref *arr, mixed value) {
  * @errors If the first argument is not an array
  *
  * @example
- * ```c
+ * ```lpc
  * mixed *items = ({"apple", "banana", "apple", "orange", "apple"});
  * int removed = eject_value_all(ref items, "apple"); // Returns 3, items becomes ({"banana", "orange"})
  *
@@ -1216,7 +1217,7 @@ varargs mixed eval_first(mixed *src, function fun, mixed extra...) {
  * @returns {mixed} The last non-null result, or UNDEFINED if none found
  *
  * @example
- * ```c
+ * ```lpc
  * // Find the last string starting with 'a'
  * string *words = ({"cat", "apple", "ant", "dog"});
  * string last_a = eval_last(words, (: sscanf($1, "a%*s") ? $1 : 0 :)); // Returns "ant"
@@ -1307,7 +1308,7 @@ private mixed *_rank_n(mixed *arr, int n, mixed fn, int strict, int lowest) {
  * @errors If fn is not undefined, an integer or a function
  *
  * @example
- * ```c
+ * ```lpc
  * top_n(({ 15, 13, 15, 14 }), 3);    // ({ 15, 15, 14, 13 })
  * top_n(({ 15, 13, 15, 14 }), 3, 1); // ({ 15, 15, 14 })
  *
@@ -1335,7 +1336,7 @@ varargs mixed *top_n(mixed *arr, int n, mixed fn, int strict) {
  * @errors If fn is not undefined, an integer or a function
  *
  * @example
- * ```c
+ * ```lpc
  * bottom_n(({ 3, 1, 1, 2 }), 1);    // ({ 1, 1 })
  * bottom_n(({ 3, 1, 1, 2 }), 1, 1); // ({ 1 })
  * ```

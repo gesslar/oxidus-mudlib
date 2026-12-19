@@ -149,13 +149,13 @@ Keyed supplementary descriptions displayed alongside the main short/long.
 The simul_efun `get_short()` and `get_long()` (in `adm/simul_efun/description.lpc`) handle display:
 
 **Short** (with extras):
-```
+```text
 "a sword (glowing) (magical)"
 ```
 Each extra short is wrapped in parentheses and appended.
 
 **Long** (with extras):
-```
+```text
 This is a sharp blade with a keen edge.
 
 It hums with magical power.

@@ -9,7 +9,7 @@ You are helping write or modify code that sends messages to players, NPCs, or ob
 
 ## Architecture Overview
 
-```
+```text
 Game code calls tell(), tell_all(), simple_action(), _ok(), etc.
        |
        v

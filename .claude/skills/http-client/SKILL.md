@@ -9,7 +9,7 @@ You are helping create or modify HTTP client daemons for Oxidus. These are LPC d
 
 ## Architecture Overview
 
-```
+```text
 STD_DAEMON + EXT_HTTP
   └── STD_HTTP_CLIENT (std/daemon/http_client.lpc) — base HTTP client
         └── Your daemon (e.g., adm/daemons/my_api.lpc)
@@ -36,7 +36,7 @@ boundary in the buffer, slice the buffer, decode last.
 
 ## Required Include
 
-```c
+```lpc
 #include <http.h>
 ```
 
@@ -46,7 +46,7 @@ This provides HTTP status codes, states, redirect codes, and content-type consta
 
 Inherit `STD_HTTP_CLIENT` and `await` the request:
 
-```c
+```lpc
 #include <http.h>
 
 inherit STD_HTTP_CLIENT;
@@ -84,7 +84,7 @@ helper without awaiting it.
 
 ### `http_request(url, method, headers, body)`
 
-```c
+```lpc
 varargs nomask promise<mapping> http_request(string url, string method, mapping headers, string body)
 ```
 
@@ -112,7 +112,7 @@ response with its request by id or start time.
 
 These are sent automatically with every request (your custom headers are merged in):
 
-```c
+```lpc
 ([
   "User-Agent"      : "FluffOS",
   "Connection"      : "close",
@@ -146,7 +146,7 @@ Implement any of these functions in your daemon to handle events. All receive a 
 
 The `server` mapping passed to callbacks contains:
 
-```c
+```lpc
 ([
   "state"          : HTTP_STATE_*,        // Current connection state
   "request"        : ([                   // Original request info
@@ -198,7 +198,7 @@ Defined in `<http.h>`:
 
 Set in `setup()` or `mudlib_setup()`:
 
-```c
+```lpc
 set_option("cache", "/tmp/http/");   // Response cache directory (default)
 set_option("deflate", 1);            // Enable deflate compression (Accept-Encoding: deflate)
 set_option("tls", 1);               // Force TLS for all connections
@@ -265,7 +265,7 @@ daemon. Its `fetch()` is `async`, so every call site receives a
 `promise<mapping>` fulfilled with the **response** mapping — one level in from
 what `http_request()` delivers, since there is nothing to correlate.
 
-```c
+```lpc
 #include <daemons.h>
 
 private async void do_fetch() {
@@ -288,7 +288,7 @@ private async void do_fetch() {
 Fan several out with the combinators — `promise_all_settled()` reports each
 outcome without one failure spoiling the rest:
 
-```c
+```lpc
 mixed *results = await promise_all_settled(
   map(urls, (: HTTPC_D->fetch("GET", $1) :))
 );
@@ -296,7 +296,7 @@ mixed *results = await promise_all_settled(
 
 ## Sending a POST with JSON Body
 
-```c
+```lpc
 private async void post_data(mapping data) {
   mixed err = acatch {
     mapping server = await http_request("https://api.example.com/items", "POST", ([

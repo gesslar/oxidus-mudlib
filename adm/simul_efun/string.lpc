@@ -561,7 +561,7 @@ string all_caps(string str) {
  * @returns {int} 1 if it matches a numeric pattern, 0 otherwise
  *
  * @example
- * ```c
+ * ```lpc
  * if(is_numeric("3")) {
  *   write("It's a number.\n");
  * }

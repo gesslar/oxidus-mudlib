@@ -9,7 +9,7 @@ You are helping create or modify code that uses the signal (event notification) 
 
 ## Architecture Overview
 
-```
+```text
 Producer calls emit(SIG_*, args...)
        |
        v

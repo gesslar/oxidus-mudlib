@@ -9,7 +9,7 @@ You are helping create or modify daemons for Oxidus. Daemons are singleton LPC o
 
 ## Architecture Overview
 
-```
+```text
 STD_OBJECT (std/object/object.lpc)
   └── STD_DAEMON (std/daemon/daemon.lpc)
         └── Your daemon (e.g., adm/daemons/my_daemon.lpc)
@@ -21,7 +21,7 @@ STD_OBJECT (std/object/object.lpc)
 
 ## Minimal Daemon
 
-```c
+```lpc
 inherit STD_DAEMON;
 
 void setup() {
@@ -42,7 +42,7 @@ Daemons live in:
 
 Define a constant in `include/daemons.h` for easy access:
 
-```c
+```lpc
 #define MY_DAEMON_D DIR_DAEMONS "my_daemon"
 ```
 
@@ -92,7 +92,7 @@ Implement `unsetup()` if your daemon needs cleanup (e.g., closing sockets, remov
 
 `STD_DAEMON` inherits `EXT_PERSIST_DATA`, giving every daemon access to persistence. To enable it:
 
-```c
+```lpc
 void setup() {
   set_persistent(1);
   // ... rest of setup
@@ -110,7 +110,7 @@ void setup() {
 
 By default, the save file path is derived from the object's file path (e.g., `/data/adm/daemons/my_daemon.o`). Override with:
 
-```c
+```lpc
 set_data_file("/data/custom/path");  // No extension needed
 ```
 
@@ -118,7 +118,7 @@ set_data_file("/data/custom/path");  // No extension needed
 
 All global variables **without** the `nosave` modifier are saved. Use `nosave` for runtime-only state:
 
-```c
+```lpc
 // Saved to disk (persistent)
 private int boot_number;
 private mapping config_data = ([]);
@@ -130,7 +130,7 @@ private nosave object *cached_objects = ({});
 
 ### Example: Persistent daemon
 
-```c
+```lpc
 inherit STD_DAEMON;
 inherit EXT_LOG;
 
@@ -160,7 +160,7 @@ void record_event(string type, mixed data) {
 
 ### Persistence lifecycle
 
-```
+```text
 Load daemon → setup_chain() → setup() → set_persistent(1)
                              → restore_data() → reads save file
                              → post_restore() → act on restored data
@@ -179,14 +179,14 @@ On destruct:
 
 `STD_OBJECT` does **not** include `EXT_LOG`. If your daemon needs logging, inherit it explicitly:
 
-```c
+```lpc
 inherit STD_DAEMON;
 inherit EXT_LOG;
 ```
 
 ### Logging API
 
-```c
+```lpc
 set_log_prefix("(MY DAEMON)");  // Prefix for all log lines
 set_log_level(0);               // 0=minimal, 1=normal, 2+=verbose with call stack info
 
@@ -208,7 +208,7 @@ Messages with a level higher than the daemon's `set_log_level()` are suppressed.
 
 When a daemon is destructed and reloaded (e.g., during development), its `nosave` state is lost. Use `SWAP_D` to preserve data across this gap:
 
-```c
+```lpc
 #include <daemons.h>
 
 inherit STD_DAEMON;
@@ -243,7 +243,7 @@ Daemons that must be available at boot time are listed in `/adm/etc/preload`. Th
 
 Add a line to `/adm/etc/preload`:
 
-```
+```text
 # My Custom Daemon
 /adm/daemons/my_daemon
 ```
@@ -254,7 +254,7 @@ Add a line to `/adm/etc/preload`:
 
 The preload list has critical ordering requirements:
 
-```
+```text
 # CONFIG_D must be FIRST — nothing above it can use mud_config()
 /adm/daemons/config
 
@@ -280,7 +280,7 @@ Not all daemons need to be in the preload list. If a daemon is only needed on-de
 
 Daemons commonly register for system signals. Use the `slot()` simul_efun:
 
-```c
+```lpc
 void setup() {
   slot(SIG_SYS_BOOT, "on_boot");
   slot(SIG_SYS_CRASH, "on_crash");
@@ -307,7 +307,7 @@ See the `signal-system` skill for the full signal reference.
 
 ## Complete Example: A Tracking Daemon
 
-```c
+```lpc
 /**
  * @file /adm/daemons/tracker.lpc
  * @description Tracks player achievements
