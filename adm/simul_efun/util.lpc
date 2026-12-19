@@ -55,7 +55,7 @@ int of(mixed needle, mixed haystack) {
  * @returns {int} 1 if the value is truthy, 0 if not.
  *
  * @example
- * ```c
+ * ```lpc
  * truthy(1) // 1
  * truthy("") // 0
  * truthy("hi") // 1
@@ -76,7 +76,7 @@ int truthy(mixed val) {
  * @returns {int} 1 if the value is falsy, 0 if not.
  *
  * @example
- * ```c
+ * ```lpc
  * falsy(1) // 0
  * falsy("") // 1
  * falsy("hi") // 0
@@ -97,7 +97,7 @@ int falsy(mixed val) {
  * @returns {int} 1 if the response accepts, 0 if not.
  *
  * @example
- * ```c
+ * ```lpc
  * accept_prompt("Yes") // 1
  * accept_prompt("no")  // 0
  * accept_prompt("wat") // 0
@@ -119,7 +119,7 @@ int accept_prompt(string str) {
  * @returns {int} 1 if the response refuses, 0 if not.
  *
  * @example
- * ```c
+ * ```lpc
  * reject_prompt("No")  // 1
  * reject_prompt("yes") // 0
  * reject_prompt("wat") // 0
