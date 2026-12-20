@@ -3,10 +3,12 @@
  * Grapevine WebSockets client
  *
  * @created 2024-07-17 - Gesslar
- * @last_modified 2024-07-17 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-07-17 - Gesslar - Created
+ * 2026-12-19 - Gesslar - connect() no longer refuses during a restart, so
+ *                        restart() can reconnect.
  */
 
 #include <grapevine.h>
@@ -140,12 +142,8 @@ private nomask mapping connect(mapping grapevine) {
     return;
   }
 
-  if(__restart) {
-    _log(2, "Restart in progress");
-
-    return;
-  }
-
+  // No refusal while a restart is pending: restart() is the caller that
+  // reconnects during one, and startup() checks for it before calling.
   if(!grapevine) {
     _log(2, "No Grapevine configuration");
 

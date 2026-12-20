@@ -15,7 +15,7 @@
  * only the piece you need.
  *
  * @created 2024-07-05 - Gesslar
- * @last_modified 2026-08-29 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-07-05 - Gesslar - Created
@@ -27,6 +27,12 @@
  * 2026-08-26 - Gesslar - Hardened protocol framing and documented the API.
  * 2026-08-29 - Gesslar - Kept status-line and header framing in buffer space,
  *                        where find_marker() offsets are meaningful.
+ * 2026-12-19 - Gesslar - url_decode() assembles percent escapes as bytes;
+ *                        requests with a non-origin target or a non-numeric
+ *                        Content-Length are rejected instead of raising;
+ *                        parse_route() reports an empty query as a mapping;
+ *                        read_cache() builds its diagnostics only when the
+ *                        log level prints them.
  */
 
 inherit EXT_LOG;
@@ -37,6 +43,7 @@ inherit EXT_LOG;
 
 protected nomask string url_encode(string str);
 protected nomask string url_decode(string str);
+private nomask int hex_digit_value(int digit);
 
 protected nomask buffer to_binary(string str);
 protected nomask string to_string(buffer buf);
@@ -63,7 +70,8 @@ private nomask nosave mapping options = ([]);
  * Parses a complete HTTP request from a binary receive buffer.
  *
  * Incomplete messages return their original buffer for later accumulation.
- * Unsupported transfer encoding and malformed framing return 0.
+ * Unsupported transfer encoding, a request target that is not in origin
+ * form, and malformed framing return 0.
  *
  * @param {buffer} buf - The accumulated request bytes.
  * @returns {mapping | 0} The parsed request, an incomplete-buffer mapping,
@@ -88,13 +96,21 @@ protected nomask mapping parse_http_request(buffer buf) {
   if(!request)
     return 0;
 
+  // Only an origin-form target has a route. `*`, an absolute URL, and a
+  // CONNECT authority are well-formed request lines this parser does not
+  // serve, and parse_route() throws on them.
+  if(!pcre_match(request["path"], "^/"))
+    return 0;
+
   mapping headers = parse_headers(header_block, 0);
   if(!headers || headers["transfer-encoding"])
     return 0;
 
-  int content_length = headers["content-length"] || 0;
+  // parse_headers() converts a Content-Length made of digits and leaves any
+  // other value as the text it arrived as, which is not a length.
+  mixed content_length = headers["content-length"] ?? 0;
 
-  if(content_length < 0)
+  if(!intp(content_length) || content_length < 0)
     return 0;
 
   if(sizeof(body_buffer) < content_length)
@@ -206,7 +222,7 @@ protected nomask mapping parse_route(string route) {
       mapping query = parse_query(parts[1]);
       result["query"] = query;
     } else
-      result["query"] = "";
+      result["query"] = ([]);
   } else
     throw("Bad query.");
 
@@ -301,7 +317,7 @@ protected nomask mapping parse_headers(mixed str, int keep_remainder) {
     string header_name = lower_case(trim(line[0..separator-1]));
     string header_value = trim(line[separator+1..]);
 
-    if(header_name == "content-length" && pcre_match(header_value, "^\\d+$")) {
+    if(header_name == "content-length" && pcre_match(header_value, "^[0-9]+$")) {
       int length = to_int(header_value);
 
       if(!nullp(headers[header_name]) && headers[header_name] != length)
@@ -477,33 +493,62 @@ protected nomask string url_encode(string str) {
 /**
  * Decodes percent escapes and form-style plus signs in a URL component.
  *
+ * The escapes are the bytes of a UTF-8 sequence, so they are gathered in
+ * buffer space and decoded together. Decoding each escape on its own turns
+ * every byte of a multi-byte character into a character of its own. A `%00`
+ * is left as written, since a string cannot carry a NUL.
+ *
  * @param {string} str - The encoded URL component.
  * @returns {string} The decoded text.
  */
 protected nomask string url_decode(string str) {
-  mixed *arrs;
-  string *parts;
-  int *matches;
-  int sz, i;
+  buffer encoded = to_binary(replace_string(str, "+", " "));
+  int sz = sizeof(encoded);
+  buffer decoded;
+  int length;
 
-  str = replace_string(str, "+", " ");
+  if(!sz)
+    return "";
 
-  // Use pcre_assoc to find percent-encoded sequences
-  arrs = pcre_assoc(str, ({ "%[A-Fa-f0-9]{2}" }), ({ 1 }));
+  decoded = allocate_buffer(sz);
 
-  parts = arrs[0];
-  matches = arrs[1];
+  for(int i = 0; i < sz; i++) {
+    int byte = encoded[i];
 
-  sz = sizeof(parts);
-  for(i = 0; i < sz; i++) {
-    if(matches[i] == 1) {
-      int char;
-      sscanf(parts[i], "%%%x", char);
-      parts[i] = sprintf("%c", char);
+    if(byte == '%' && i + 2 < sz) {
+      int high = hex_digit_value(encoded[i+1]);
+      int low = hex_digit_value(encoded[i+2]);
+
+      if(high >= 0 && low >= 0 && (high || low)) {
+        byte = (high << 4) | low;
+        i += 2;
+      }
     }
+
+    decoded[length++] = byte;
   }
 
-  return implode(parts, "");
+  return to_string(decoded[0..length-1]);
+}
+
+/**
+ * Converts one ASCII hexadecimal digit to its value.
+ *
+ * @param {int} digit - The byte to convert.
+ * @returns {int} The value from 0 to 15, or -1 when the byte is not a
+ *                hexadecimal digit.
+ */
+private nomask int hex_digit_value(int digit) {
+  if(digit >= '0' && digit <= '9')
+    return digit - '0';
+
+  if(digit >= 'a' && digit <= 'f')
+    return digit - 'a' + 10;
+
+  if(digit >= 'A' && digit <= 'F')
+    return digit - 'A' + 10;
+
+  return -1;
 }
 
 /**
@@ -723,8 +768,8 @@ private nomask int integrity_check(string file, buffer response) {
 protected nomask buffer read_cache(string file) {
   int chunk_size = (int)get_config(__MAX_BYTE_TRANSFER__);
   int max = (int)get_config(__MAX_STRING_LENGTH__);
+  int verbosity = query_log_level();
   buffer total;
-  string tail;
 
   int curr = 0;
   int sz = file_size(file);
@@ -740,8 +785,11 @@ protected nomask buffer read_cache(string file) {
     return allocate_buffer(0);
   }
 
-  tail = tail(file, 5);
-  _log(3, "Tail of file (5 lines): %O", tail);
+  // _log() evaluates its arguments whatever the log level, and each of the
+  // diagnostics in this function rereads or redecodes the whole body. They
+  // are computed only when they will be printed.
+  if(verbosity >= 3)
+    _log(3, "Tail of file (5 lines): %O", tail(file, 5));
 
   if(sz > max) {
     _log(0, "Cache file %s is %d bytes, over the %d byte limit", file, sz, max);
@@ -758,18 +806,24 @@ protected nomask buffer read_cache(string file) {
     if(!buf) // Exit loop if read_bytes fails
       break;
 
-    _log(4, "Read buffer: %s", to_string(buf));
+    if(verbosity >= 4)
+      _log(4, "Read buffer: %s", to_string(buf));
 
     write_buffer(total, curr, buf);
-    _log(4, "Accumulated response: %s", to_string(total));
+
+    if(verbosity >= 4)
+      _log(4, "Accumulated response: %s", to_string(total));
+
     curr += sizeof(buf);
   }
 
-  _log(3, "Last 10 bytes of response: %O", identify(total[<10..]));
+  if(verbosity >= 3) {
+    _log(3, "Last 10 bytes of response: %O", identify(total[<10..]));
+    _log(3, "File size: %d", sz);
+    _log(3, "Bytes read: %d", sizeof(total));
+    _log(3, "Integrity check: %d", integrity_check(file, total));
+  }
 
-  _log(3, "File size: %d", sz);
-  _log(3, "Bytes read: %d", sizeof(total));
-  _log(3, "Integrity check: %d", integrity_check(file, total));
   return total;
 }
 

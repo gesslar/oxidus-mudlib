@@ -6,7 +6,7 @@
  * provides synchronous and chunked (lazy) query interfaces.
  *
  * @created 2024-02-27 - Gesslar
- * @last_modified 2026-09-09 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-02-27 - Gesslar - Created
@@ -15,6 +15,9 @@
  *                        skip empty .tbl files
  * 2026-09-09 - Gesslar - Read table definitions from DB_SCHEMA_PATH so schema
  *                        ships with the lib instead of living in DB_PATH state
+ * 2026-12-19 - Gesslar - sqlite_version() and allow_upsert() read the
+ *                        collated row correctly; an unknown database or a
+ *                        failed connection is logged and returns 0.
  */
 
 inherit STD_DAEMON;
@@ -188,7 +191,7 @@ private mapping *collate_data(mixed *result) {
  */
 public mixed query(string db, string q, mixed *callback) {
   string database_file;
-  int fd;
+  mixed fd;
   int close_result, i;
   mixed rows, *result = ({});
 
@@ -202,13 +205,22 @@ public mixed query(string db, string q, mixed *callback) {
 
   database_file = __databases[db];
 
+  if(!stringp(database_file)) {
+    log_file("system/db", "Unknown database: " + db + "\n");
+
+    return 0;
+  }
+
   q = append(q, ";");
   fd = db_connect("", database_file, "", __USE_SQLITE3__);
 
-  if(fd == 0) {
+  // A handle is a positive int. A failed connection comes back as the
+  // driver's error message, not as 0.
+  if(!intp(fd) || fd < 1) {
     log_file(
       "system/db",
-      "Error connecting to " + db + " at " + database_file + "\n"
+      "Error connecting to " + db + " at " + database_file +
+      (stringp(fd) ? ": " + fd : "") + "\n"
     );
 
     return 0;
@@ -307,19 +319,34 @@ private void execute_query(
     mixed *cb
   ) {
   string database_file, modified_query;
-  int fd, close_result, i;
-  mixed rows;
+  int close_result, i;
+  mixed fd, rows;
 
   database_file = __databases[db];
+
+  if(!stringp(database_file)) {
+    log_file("system/db", "Unknown database: " + db + "\n");
+
+    if(cb)
+      call_back(cb, 0);
+
+    map_delete(__handle, query_id);
+
+    return;
+  }
 
   // Modify the query to include LIMIT and OFFSET
   modified_query = q + " LIMIT " + __dbchunk_size + " OFFSET " + offset;
 
   fd = db_connect("", database_file, "", __USE_SQLITE3__);
-  if(fd == 0) {
+
+  // A handle is a positive int. A failed connection comes back as the
+  // driver's error message, not as 0.
+  if(!intp(fd) || fd < 1) {
     log_file(
       "system/db",
-      "Error connecting to " + db + " at " + database_file + "\n"
+      "Error connecting to " + db + " at " + database_file +
+      (stringp(fd) ? ": " + fd : "") + "\n"
     );
 
     if(cb)
@@ -498,7 +525,9 @@ public mixed sqlite_version(string db) {
   if(stringp(result))
     return 0;
 
-  return explode(result[0][0], ".");
+  // query() collates each row into a mapping keyed by column name, and this
+  // query has the one column.
+  return explode(values(result[0])[0], ".");
 }
 
 /**
@@ -547,7 +576,7 @@ public int allow_upsert(string db) {
   if(!arrayp(version) || sizeof(version) < 3)
     return 0;
 
-  return version[0] > 3
+  return to_int(version[0]) > 3
     || (to_int(version[0]) == 3 && to_int(version[1]) >= 24);
 }
 
