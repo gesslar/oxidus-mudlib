@@ -33,8 +33,9 @@ private string git_glob_literal(string ch, string meta) {
  * @param {string} glob - The glob holding the class
  * @param {int} at - The index just past the opening `[`
  * @returns {(string | int)*} The regular expression and the index of the
- *  closing `]`, or 0 for a class git never matches: one that is left
- *  unclosed or that names an unknown class
+ *  closing `]`, or 0 for a class that matches nothing: one that is left
+ *  unclosed, that names an unknown class, or that holds a range written
+ *  backwards
  */
 private mixed *git_glob_class(string glob, int at) {
   int length = strlen(glob);
@@ -49,12 +50,8 @@ private mixed *git_glob_class(string glob, int at) {
   for(int seen = 0; at < length; at++, seen++) {
     string low = glob[at..at];
 
-    if(low == "]" && seen) {
-      if(members == "")
-        return ({ negated ? "[^/]" : "(?!)", at });
-
+    if(low == "]" && seen)
       return ({ "(?!/)[" + (negated ? "^" : "") + members + "]", at });
-    }
 
     if(low == "[" && glob[at + 1..at + 1] == ":") {
       int stop = strsrch(glob[at + 2..], ":]");
@@ -92,9 +89,9 @@ private mixed *git_glob_class(string glob, int at) {
       high = glob[at..at];
     }
 
-    // A range written backwards holds nothing.
+    // A range written backwards is a mistake, and the class is invalid.
     if(low > high)
-      continue;
+      return 0;
 
     members += git_glob_literal(low, GIT_GLOB_CLASS_META);
 
@@ -114,7 +111,7 @@ private mixed *git_glob_class(string glob, int at) {
  * @param {string} glob - The pattern, without any leading `!`
  * @returns {(string | int)*} The regular expression and the
  *  directories-only flag, or 0 for a pattern that matches nothing, such
- *  as "", "/", or one git reads as invalid
+ *  as "", "/", or one that is invalid
  */
 private mixed *git_glob_rule(string glob) {
   int dir_only = glob[<1..] == "/";
@@ -133,7 +130,8 @@ private mixed *git_glob_rule(string glob) {
   if(!length)
     return 0;
 
-  string pattern = anchored ? "^" : "^(?:.*/)?";
+  // (?s) lets "." cross a newline, which a name may hold.
+  string pattern = anchored ? "(?s)^" : "(?s)^(?:.*/)?";
 
   for(int i = 0; i < length; i++) {
     string ch = glob[i..i];
@@ -280,8 +278,11 @@ private string trim_git_glob(string line) {
  * directory: "/d/village/" is one and "/d/village" is not. Its leading slash
  * is optional. Matching is case-sensitive.
  *
- * One thing differs from git on purpose: a multibyte character counts as
- * one character, where git counts its bytes. `caf?.lpc` matches "café.lpc".
+ * Two things differ from git on purpose. A multibyte character counts as
+ * one character, where git counts its bytes: `caf?.lpc` matches "café.lpc".
+ * A set holding a range written backwards, such as `[c-a]`, is invalid and
+ * the pattern matches nothing, where git still matches the range's first
+ * character.
  *
  * The pattern is read as it stands. A leading `!` or `#` is an ordinary
  * character and trailing spaces count. That line syntax belongs to

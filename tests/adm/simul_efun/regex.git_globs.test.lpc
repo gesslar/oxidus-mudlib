@@ -53,6 +53,11 @@ void setup() {
       ASSERT_EQ(1, matches_git_globs("*.lpc", ({ "\\*.lpc" })));
       ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "\\*.lpc" })));
     }),
+    test("a newline in a name is an ordinary character", function() {
+      ASSERT_EQ(1, matches_git_globs("a\nb/file.lpc", ({ "*.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("a\nb/keep.lpc", ({ "*.lpc", "!keep.lpc" })));
+      ASSERT_EQ(1, matches_git_globs("/d/a\nb/file.lpc", ({ "d/**" })));
+    }),
     test("the path's leading slash is optional", function() {
       ASSERT_EQ(1, matches_git_globs("data/notes.txt", ({ "/data/*" })));
       ASSERT_EQ(1, matches_git_globs("/data/notes.txt", ({ "/data/*" })));
@@ -169,14 +174,16 @@ void setup() {
 
   describe("matches_git_globs lines git never matches", ({
     test("an invalid line is skipped and the rest still apply", function() {
-      string *globs = ({ "*.o", "[abc", "name\\", "[[:bogus:]]" });
+      string *globs = ({ "*.o", "[abc", "name\\", "[[:bogus:]]", "[c-a]" });
 
       ASSERT_EQ(1, matches_git_globs("a.o", globs));
       ASSERT_EQ(0, matches_git_globs("a", globs));
+      ASSERT_EQ(0, matches_git_globs("c", globs));
       ASSERT_EQ(0, matches_git_globs("name", globs));
     }),
     test("an invalid ! line takes nothing back", function() {
       ASSERT_EQ(1, matches_git_globs("a.o", ({ "*.o", "![a" })));
+      ASSERT_EQ(1, matches_git_globs("a.o", ({ "*.o", "![!z-a].o" })));
     }),
     test("a set shaped like a named class raises no error", function() {
       string *globs = ({ "*.o", "[:digit:]*", "[.a.]", "[=a=]" });
