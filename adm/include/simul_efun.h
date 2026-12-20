@@ -1,7 +1,7 @@
 #ifndef __SIMUL_EFUN_H__
 #define __SIMUL_EFUN_H__
 
-// File: array.c
+// File: array.lpc
 varargs mixed *slice(mixed *arr, int start, int end);
 varargs int in_array(mixed needle, mixed *haystack, function f);
 varargs mixed *distinct_array(mixed *arr, int same_order);
@@ -53,27 +53,27 @@ async varargs void each_async(mixed src, function fun, mixed extra...);
 async varargs mixed *map_async(mixed *src, function fun, mixed extra...);
 async varargs mapping *settle_async(mixed *src, function fun, mixed extra...);
 
-// File: base64.c
+// File: base64.lpc
 string base64_encode(mixed source_str);
 string base64_decode(string source);
 
-// File: colour.c
+// File: colour.lpc
 string gradient_hex(string hex, int step);
 
-// File: data.c
+// File: data.lpc
 varargs mixed data_value(string file, string key, mixed def);
 varargs void data_write(string file, string key, mixed data...);
 varargs int data_inc(string file, string key, int inc);
 int data_del(string file, string key);
 
-// File: daemon.c
+// File: daemon.lpc
 object body_d();
 
-// File: description.c
+// File: description.lpc
 string get_short(object ob);
 string get_long(object ob);
 
-// File: english.c
+// File: english.lpc
 string cap_words(string str);
 varargs string cap_significant_words(string str, int title);
 string possessive_noun(mixed ob);
@@ -88,14 +88,14 @@ varargs string add_article(string str, int definite);
 string remove_article(string str);
 string number_word(int num);
 
-// File: existence.c
+// File: existence.lpc
 int directory_exists(string dirname);
 int file_exists(string file);
 int cfile_exists(string file);
 int ofile_exists(string file);
 int user_exists(string user);
 
-// File: file.c
+// File: file.lpc
 int file_lines(string file);
 varargs int log_file(string file, string str, mixed arg...);
 int touch(string file);
@@ -125,7 +125,7 @@ string *get_files(string base_dir, string path);
 int assure_dir(string path);
 varargs string query_directory(object ob);
 
-// File: function.c
+// File: function.lpc
 int valid_function(mixed f);
 mixed *assemble_call_back(mixed arg...);
 mixed call_back(mixed *cb, mixed new_arg...);
@@ -138,28 +138,28 @@ varargs void assert(mixed statement, string message);
 void assert_arg(mixed condition, int arg_num, string message);
 mixed pipe(mixed result, function *funcs...);
 
-// File: grammar.c
+// File: grammar.lpc
 string int_string (int num);
 string ordinal (int n);
 
-// File: identify.c
+// File: identify.lpc
 string identify(mixed arg);
 
-// File: json.c
+// File: json.lpc
 mixed json_decode(mixed text);
 varargs string json_encode(mixed value, mixed* pointers);
 
-// File: lpml.c
+// File: lpml.lpc
 varargs mixed lpml_decode(string text, string path);
 varargs string lpml_encode(mixed value, int width);
 
-// File: mapping.c
+// File: mapping.lpc
 string pretty_map(mapping map);
 varargs mixed find_key(mapping map, mixed value, mixed arg...);
 varargs mixed *find_keys(mapping map, mixed value, mixed arg...);
 mixed dot_walk(mapping map, string path);
 
-// File: messaging.c
+// File: messaging.lpc
 varargs void tell_up(object ob, string str, int msg_type, mixed exclude);
 varargs void tell_down(object ob, string str, int msg_type, mixed exclude);
 varargs void tell_all(object ob, string str, int msg_type, mixed exclude);
@@ -168,7 +168,7 @@ varargs void tell(object ob, string str, int msg_type, mixed exclude);
 varargs void tell_me(string str, int message_type);
 varargs void tell_them(string str, object *exclude, int message_type);
 
-// File: number.c
+// File: number.lpc
 float percent_of(float a, float b);
 float percent(float a, float b);
 float clamp(float val, float min, float max);
@@ -186,7 +186,7 @@ varargs float dim_sigmoid(mixed val, mixed scale, mixed k);
 int manhattan_distance(int *a, int *b);
 int chebyshev_distance(int *a, int *b);
 
-// File: object.c
+// File: object.lpc
 int caller_is(mixed ob);
 varargs int same_env_check(object ob1, object ob2, int top_env);
 object *get_livings(mixed names, object room);
@@ -210,7 +210,7 @@ varargs object *accessible_objects_flat(object container, object pov);
 string ob_short(object ob);
 string ob_long(object ob);
 
-// File: predicates.c
+// File: predicates.lpc
 int alarmp(object ob);
 int cancelledp(promise p);
 int errorp(mixed input);
@@ -221,14 +221,14 @@ int roomp(object ob);
 int containerp(object ob);
 int settledp(promise p);
 
-// File: promise.c
+// File: promise.lpc
 async varargs mixed with_deadline(mixed p, float seconds);
 
-// File: prompt.c
+// File: prompt.lpc
 varargs void prompt_colour(object body, mixed *cb, string prompt);
 void prompt_password(object user, int attempts, mixed *cb);
 
-// File: random.c
+// File: random.lpc
 int *prandom(int seed, int max);
 mixed *prandom_float(mixed seed, float size);
 int *prandom_clamp(int seed, int min, int max);
@@ -239,12 +239,16 @@ mixed element_of_weighted(mapping m);
 int random_clamp(int min, int max);
 int *sanitize_seed(mixed seed);
 
-// File: save.c
+// File: regex.lpc
+public int matches_git_glob(string path, string glob);
+public int matches_git_globs(string path, string *globs);
+
+// File: save.lpc
 string object_data_directory(object ob);
 string object_data_file(object ob);
 string assure_object_data_dir(object ob);
 
-// File: security.c
+// File: security.lpc
 int is_member(string user, string group);
 int has_role(string user, string role);
 string *get_roles(string user);
@@ -254,12 +258,12 @@ int devp(mixed user);
 int wizardp(mixed user);
 mixed run_as_caller(function f, mixed arg...);
 
-// File: signal.c
+// File: signal.lpc
 varargs void emit(string sig, mixed arg...);
 int slot(string sig, string func);
 int unslot(string sig);
 
-// File: string.c
+// File: string.lpc
 string append(string source, string to_append);
 string no_ansi(string str);
 string prepend(string source, string to_prepend);
@@ -282,7 +286,7 @@ string sanitize_regex(string msg);
 varargs string safe_string(string str, string replacement);
 string substitute_tokens(string text, mapping tokens);
 
-// File: system.c
+// File: system.lpc
 int port();
 object simul_efun();
 mixed mud_config(string str);
@@ -306,13 +310,13 @@ varargs int _error(mixed args...);
 varargs int _question(mixed args...);
 varargs int _warn(mixed args...);
 
-// File: time.c
+// File: time.lpc
 varargs string ldate(int x, int brief);
 varargs string ltime(int x, int brief);
 int time_ms();
 float time_frac(int nanoseconds);
 
-// File: user.c
+// File: user.lpc
 string user_data_file(string name);
 string user_mob_data(string name);
 string user_data_directory(string priv);
@@ -325,7 +329,7 @@ int pcp(object user);
 int npcp(object user);
 varargs int valid_user(mixed user);
 
-// File: util.c
+// File: util.lpc
 string generate_uuid();
 int of(mixed needle, mixed haystack);
 int truthy(mixed val);

@@ -1,0 +1,193 @@
+// @lpc-nocheck
+/**
+ * @file /tests/adm/simul_efun/regex.git_globs.test.lpc
+ *
+ * Tests for the matches_git_globs() simul_efun.
+ */
+
+#include <test.h>
+
+inherit STD_TEST;
+
+void setup() {
+  describe("matches_git_globs arguments", ({
+    test("a path that is not a string is not excluded", function() {
+      ASSERT_EQ(0, matches_git_globs(0, ({ "*" })));
+      ASSERT_EQ(0, matches_git_globs(undefined, ({ "*" })));
+      ASSERT_EQ(0, matches_git_globs(({ "a" }), ({ "*" })));
+    }),
+    test("globs that are not an array exclude nothing", function() {
+      ASSERT_EQ(0, matches_git_globs("a.lpc", 0));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", undefined));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", "*"));
+    }),
+    test("an empty list excludes nothing", function() {
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({})));
+    }),
+    test("an empty path is never excluded", function() {
+      ASSERT_EQ(0, matches_git_globs("", ({ "*" })));
+      ASSERT_EQ(0, matches_git_globs("/", ({ "*" })));
+    }),
+    test("entries that are not strings are skipped", function() {
+      ASSERT_EQ(1, matches_git_globs("a.lpc", ({ 0, 5, ({ "x" }), "*.lpc", ([]) })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ 0, 5, ({ "*" }), ([]) })));
+    }),
+  }));
+
+  describe("matches_git_globs matching", ({
+    test("a path is excluded when any line matches it", function() {
+      string *globs = ({ "*.o", "/tmp/", "notes.txt" });
+
+      ASSERT_EQ(1, matches_git_globs("/src/a.o", globs));
+      ASSERT_EQ(1, matches_git_globs("/tmp/", globs));
+      ASSERT_EQ(1, matches_git_globs("/tmp/x/y", globs));
+      ASSERT_EQ(1, matches_git_globs("/d/notes.txt", globs));
+      ASSERT_EQ(0, matches_git_globs("/src/a.lpc", globs));
+      ASSERT_EQ(0, matches_git_globs("/d/tmp/x", globs));
+    }),
+    test("each line reads as matches_git_glob reads it", function() {
+      ASSERT_EQ(1, matches_git_globs("/a/x/y/b", ({ "a/**/b" })));
+      ASSERT_EQ(1, matches_git_globs("room7.lpc", ({ "room[[:digit:]].lpc" })));
+      ASSERT_EQ(0, matches_git_globs("/d/village", ({ "village/" })));
+      ASSERT_EQ(1, matches_git_globs("/d/village/", ({ "village/" })));
+      ASSERT_EQ(1, matches_git_globs("*.lpc", ({ "\\*.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "\\*.lpc" })));
+    }),
+    test("the path's leading slash is optional", function() {
+      ASSERT_EQ(1, matches_git_globs("data/notes.txt", ({ "/data/*" })));
+      ASSERT_EQ(1, matches_git_globs("/data/notes.txt", ({ "/data/*" })));
+    }),
+  }));
+
+  describe("matches_git_globs negation", ({
+    test("a ! line takes back what it matches", function() {
+      string *globs = ({ "*.log", "!keep.log" });
+
+      ASSERT_EQ(1, matches_git_globs("/log/debug.log", globs));
+      ASSERT_EQ(0, matches_git_globs("/log/keep.log", globs));
+    }),
+    test("the last line that matches decides", function() {
+      ASSERT_EQ(1, matches_git_globs("keep.log", ({ "!keep.log", "*.log" })));
+      ASSERT_EQ(1, matches_git_globs("keep.log", ({ "*.log", "!keep.log", "keep.log" })));
+      ASSERT_EQ(0, matches_git_globs("keep.log", ({ "*.log", "!keep.log", "keep.log", "!*.log" })));
+    }),
+    test("a ! line alone excludes nothing", function() {
+      ASSERT_EQ(0, matches_git_globs("keep.log", ({ "!keep.log" })));
+      ASSERT_EQ(0, matches_git_globs("other.log", ({ "!keep.log" })));
+    }),
+    test("a ! line that matches nothing changes nothing", function() {
+      ASSERT_EQ(1, matches_git_globs("a.log", ({ "*.log", "!b.log" })));
+    }),
+    test("a ! line may itself be anchored or directories-only", function() {
+      string *globs = ({ "build", "!build/" });
+
+      ASSERT_EQ(1, matches_git_globs("/src/build", globs));
+      ASSERT_EQ(0, matches_git_globs("/src/build/", globs));
+      ASSERT_EQ(0, matches_git_globs("/src/build/out.o", globs));
+
+      globs = ({ "*.lpc", "!/std/*.lpc" });
+
+      ASSERT_EQ(0, matches_git_globs("/std/object.lpc", globs));
+      ASSERT_EQ(1, matches_git_globs("/d/std/object.lpc", globs));
+    }),
+    test("the contents of a directory can be taken back in part", function() {
+      string *globs = ({ "/data/*", "!/data/users/" });
+
+      ASSERT_EQ(1, matches_git_globs("/data/notes.txt", globs));
+      ASSERT_EQ(1, matches_git_globs("/data/cache/", globs));
+      ASSERT_EQ(1, matches_git_globs("/data/cache/a.dat", globs));
+      ASSERT_EQ(0, matches_git_globs("/data/users/", globs));
+      ASSERT_EQ(0, matches_git_globs("/data/users/g/gesslar/waypoints.txt", globs));
+      ASSERT_EQ(0, matches_git_globs("/data/", globs));
+    }),
+    test("a path under an excluded directory stays excluded", function() {
+      string *globs = ({ "/data/", "!/data/users/", "!waypoints.txt" });
+
+      ASSERT_EQ(1, matches_git_globs("/data/users/", globs));
+      ASSERT_EQ(1, matches_git_globs("/data/users/g/gesslar/waypoints.txt", globs));
+      ASSERT_EQ(0, matches_git_globs("/d/waypoints.txt", globs));
+    }),
+    test("everything but one kind of file can be excluded", function() {
+      string *globs = ({ "*", "!*/", "!*.lpc" });
+
+      ASSERT_EQ(1, matches_git_globs("/notes.txt", globs));
+      ASSERT_EQ(1, matches_git_globs("/d/village/notes.txt", globs));
+      ASSERT_EQ(0, matches_git_globs("/d/village/", globs));
+      ASSERT_EQ(0, matches_git_globs("/room.lpc", globs));
+      ASSERT_EQ(0, matches_git_globs("/d/village/room.lpc", globs));
+    }),
+  }));
+
+  describe("matches_git_globs line syntax", ({
+    test("a line that starts with # is a comment", function() {
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "#*.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("#a.lpc", ({ "#a.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "# *" })));
+      ASSERT_EQ(1, matches_git_globs("a.lpc", ({ "# objects", "*.lpc" })));
+    }),
+    test("a # past the start of a line is literal", function() {
+      ASSERT_EQ(1, matches_git_globs("a#b", ({ "a#b" })));
+      ASSERT_EQ(1, matches_git_globs("a#", ({ "*#" })));
+    }),
+    test("an escaped # or ! starts a literal name", function() {
+      ASSERT_EQ(1, matches_git_globs("#a.lpc", ({ "\\#a.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "\\#a.lpc" })));
+      ASSERT_EQ(1, matches_git_globs("!a.lpc", ({ "\\!a.lpc" })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "\\!a.lpc" })));
+    }),
+    test("a negated line can name a literal ! or #", function() {
+      ASSERT_EQ(0, matches_git_globs("!a", ({ "*", "!\\!a" })));
+      ASSERT_EQ(0, matches_git_globs("!a", ({ "*", "!!a" })));
+      ASSERT_EQ(0, matches_git_globs("#a", ({ "*", "!#a" })));
+      ASSERT_EQ(1, matches_git_globs("a", ({ "*", "!!a" })));
+    }),
+    test("trailing spaces are dropped", function() {
+      ASSERT_EQ(1, matches_git_globs("a.lpc", ({ "a.lpc   " })));
+      ASSERT_EQ(0, matches_git_globs("a.lpc   ", ({ "a.lpc   " })));
+      ASSERT_EQ(0, matches_git_globs("keep.log", ({ "*.log", "!keep.log  " })));
+      ASSERT_EQ(1, matches_git_globs("/d/tmp/", ({ "tmp/  " })));
+      ASSERT_EQ(0, matches_git_globs("/d/tmp", ({ "tmp/  " })));
+    }),
+    test("a backslash keeps a trailing space", function() {
+      ASSERT_EQ(1, matches_git_globs("a ", ({ "a\\ " })));
+      ASSERT_EQ(0, matches_git_globs("a", ({ "a\\ " })));
+      ASSERT_EQ(1, matches_git_globs("a ", ({ "a\\   " })));
+      ASSERT_EQ(1, matches_git_globs("a  ", ({ "a\\ \\ " })));
+      ASSERT_EQ(0, matches_git_globs("a ", ({ "a\\ \\ " })));
+    }),
+    test("spaces at the start or in the middle are kept", function() {
+      ASSERT_EQ(1, matches_git_globs(" a", ({ " a" })));
+      ASSERT_EQ(0, matches_git_globs("a", ({ " a" })));
+      ASSERT_EQ(1, matches_git_globs("a b", ({ "a b  " })));
+      ASSERT_EQ(0, matches_git_globs("ab", ({ "a b" })));
+    }),
+    test("lines that say nothing are skipped", function() {
+      ASSERT_EQ(0, matches_git_globs("a.lpc", ({ "", "   ", "!", "/", "!/", "#" })));
+      ASSERT_EQ(1, matches_git_globs("a.lpc", ({ "", "   ", "!", "*.lpc", "/", "#" })));
+    }),
+  }));
+
+  describe("matches_git_globs lines git never matches", ({
+    test("an invalid line is skipped and the rest still apply", function() {
+      string *globs = ({ "*.o", "[abc", "name\\", "[[:bogus:]]" });
+
+      ASSERT_EQ(1, matches_git_globs("a.o", globs));
+      ASSERT_EQ(0, matches_git_globs("a", globs));
+      ASSERT_EQ(0, matches_git_globs("name", globs));
+    }),
+    test("an invalid ! line takes nothing back", function() {
+      ASSERT_EQ(1, matches_git_globs("a.o", ({ "*.o", "![a" })));
+    }),
+    test("a set shaped like a named class raises no error", function() {
+      string *globs = ({ "*.o", "[:digit:]*", "[.a.]", "[=a=]" });
+
+      ASSERT_EQ(0, catch(matches_git_globs("x", globs)));
+      ASSERT_EQ(1, matches_git_globs("a.o", globs));
+      ASSERT_EQ(0, matches_git_globs("x", globs));
+      ASSERT_EQ(1, matches_git_globs("d1", globs));
+      ASSERT_EQ(1, matches_git_globs(":x", globs));
+      ASSERT_EQ(0, matches_git_globs("5x", globs));
+      ASSERT_EQ(1, matches_git_globs("=", globs));
+    }),
+  }));
+}
