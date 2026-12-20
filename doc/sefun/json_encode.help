@@ -9,11 +9,15 @@
 
 ### SYNOPSIS
 
-    varargs string json_encode( mixed value, mixed* pointers );
+    varargs string json_encode( mixed value, mixed *pointers );
 
 ### DESCRIPTION
 
     Serializes an LPC value into a JSON string.
+
+    Mappings become objects, keeping only their string keys. Undefined,
+    infinite and NaN values, values JSON cannot represent, and circular
+    references all encode as null.
 
 ### PARAMETERS
 
