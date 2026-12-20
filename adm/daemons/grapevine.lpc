@@ -8,7 +8,8 @@
  * @history
  * 2024-07-17 - Gesslar - Created
  * 2026-12-19 - Gesslar - connect() no longer refuses during a restart, so
- *                        restart() can reconnect.
+ *                        restart() can reconnect. A failed reconnect counts
+ *                        as one attempt however many hooks report it.
  */
 
 #include <grapevine.h>
@@ -119,20 +120,32 @@ private nomask void restart() {
   }
 }
 
+/**
+ * Schedules the next reconnect of a restart, or gives the restart up once
+ * its attempts are spent.
+ *
+ * One failed reconnect arrives here more than once: through the hook for
+ * what went wrong, and again through the shutdown hook that follows it. The
+ * attempt was counted by restart() when it began, so nothing is counted
+ * here, and the first call schedules the reconnect the later calls then
+ * find pending.
+ */
 private void restart_attempt() {
-  if(__restart) {
-    if(__restart["attempts"]++ > __config["max_restart"]) {
-      _log(1, "Max restart attempts reached");
-      __restart = null;
+  if(!__restart)
+    return;
 
-      return;
-    }
+  if(find_call_out(__restart["restarting"]) != -1)
+    return;
 
-    _log(1, "Restarting Grapevine connection");
-    __restart["restarting"] = call_out((:restart:), __config["restart"] + 60);
+  if(__restart["attempts"] >= __config["max_restart"]) {
+    _log(1, "Max restart attempts reached");
+    __restart = null;
 
     return;
   }
+
+  _log(1, "Restarting Grapevine connection");
+  __restart["restarting"] = call_out((: restart :), __config["restart"] + 60);
 }
 
 private nomask mapping connect(mapping grapevine) {

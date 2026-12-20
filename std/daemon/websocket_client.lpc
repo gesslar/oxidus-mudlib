@@ -23,7 +23,9 @@
  *                        longer built as a format string; ping payloads and
  *                        binary frames go out as the bytes given; the Upgrade
  *                        header is compared without regard to case; frame hex
- *                        dumps are built only when the log level prints them.
+ *                        dumps are built only when the log level prints them;
+ *                        a lookup's answer is matched to the attempt that
+ *                        asked for it.
  */
 
 #include <daemons.h>
@@ -186,15 +188,21 @@ protected nomask mapping websocket_connect(string url) {
 /**
  * Handles the resolution of the WebSocket host.
  *
+ * A lookup always reports, however late, so its key is checked against the
+ * attempt in progress. An attempt that was shut down while its lookup was
+ * still out may have been replaced by another, and the old lookup's answer
+ * is not that attempt's to act on.
+ *
  * @param {string} host - The host that was resolved.
  * @param {string} addr - The resolved address.
+ * @param {int} key - The resolver request key.
  */
-protected nomask void websocket_resolved(string host, string addr) {
+protected nomask void websocket_resolved(string host, string addr, int key) {
     int fd, result;
 
     _log(2, "Resolving WebSocket host: %s", host);
 
-    if(!server)
+    if(!server || nullp(server["key"]) || server["key"] != key)
         return;
 
     fd = server["fd"];
