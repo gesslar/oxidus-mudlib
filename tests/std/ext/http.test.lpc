@@ -11,6 +11,10 @@ inherit STD_TEST;
 inherit EXT_HTTP;
 
 void setup() {
+  // EXT_LOG starts an object at level 1, where parse_http_response() writes
+  // every header block it is handed to the debug log.
+  set_log_level(0);
+
   describe("HTTP bodies", ({
     test("decodes JSON arrays", function() {
       ASSERT_EQ(({ 1, 2, 3 }), parse_body("[1,2,3]", "application/json"));
@@ -29,6 +33,19 @@ void setup() {
     }),
     test("percent-encodes UTF-8 bytes", function() {
       ASSERT_EQ("caf%C3%A9", url_encode("café"));
+    }),
+    test("decodes the escapes of a multi-byte character together", function() {
+      ASSERT_EQ("café", url_decode("caf%C3%A9"));
+    }),
+    test("decodes what it encodes", function() {
+      ASSERT_EQ("naïve café ☕ a+b&c=d", url_decode(url_encode("naïve café ☕ a+b&c=d")));
+    }),
+    test("leaves an escaped NUL and a stray percent as written", function() {
+      ASSERT_EQ("a%00b", url_decode("a%00b"));
+      ASSERT_EQ("100%", url_decode("100%"));
+    }),
+    test("gives a route without a query an empty mapping", function() {
+      ASSERT_EQ(([]), parse_route("/status")["query"]);
     }),
   }));
 
@@ -74,6 +91,18 @@ void setup() {
         "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
         "1\r\na\r\n0\r\n\r\n",
       );
+
+      ASSERT_EQ(0, parse_http_request(data));
+    }),
+    test("rejects a content length that is not a number", function() {
+      buffer data = to_binary(
+        "POST / HTTP/1.1\r\nContent-Length: abc\r\n\r\nabc",
+      );
+
+      ASSERT_EQ(0, parse_http_request(data));
+    }),
+    test("rejects a request target that is not a path", function() {
+      buffer data = to_binary("OPTIONS * HTTP/1.1\r\nHost: oxidus\r\n\r\n");
 
       ASSERT_EQ(0, parse_http_request(data));
     }),

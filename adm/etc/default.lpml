@@ -55,6 +55,10 @@
   DB_SUFFIX: ".sqlite3",
   DB_TABLE_SUFFIX: ".tbl",
   DB_CHUNK_SIZE: 100,
+  // Seconds before an HTTP request, redirects included, is abandoned, and
+  // before a WebSocket connection attempt is. Zero or less disables one.
+  HTTP_REQUEST_TIMEOUT: 30.0,
+  WEBSOCKET_CONNECT_TIMEOUT: 30.0,
   DECIMAL: ".",
   THOUSANDS: ",",
   MORELINES: 40,

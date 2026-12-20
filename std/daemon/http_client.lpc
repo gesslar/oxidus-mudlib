@@ -9,8 +9,13 @@
  * in the `http_handle_shutdown` hook. The lifecycle hooks remain available for
  * observation.
  *
+ * A request is abandoned once it outlives the request timeout, which defaults
+ * to the HTTP_REQUEST_TIMEOUT config key and is overridden for one client by
+ * set_request_timeout(). Header mappings written to the log pass through
+ * redact_for_log(), which masks credentials.
+ *
  * @created 2024-07-05 - Gesslar
- * @last_modified 2026-08-29 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-07-05 - Gesslar - Created
@@ -24,6 +29,12 @@
  * 2026-08-29 - Gesslar - Requests now return a promise instead of
  *                        correlating completions through the shutdown hook,
  *                        and are bounded by a request timeout.
+ * 2026-12-19 - Gesslar - Redacted credentials in log output; a connection
+ *                        that ends before any response, or a request that
+ *                        fails to send, now rejects; a partial write is no
+ *                        longer a failure; Content-Type is sent as written;
+ *                        leftover cache files are removed; the request
+ *                        timeout defaults to HTTP_REQUEST_TIMEOUT.
  */
 
 // This is a base HTTP client daemon that is intended to be inherited by other
@@ -43,6 +54,9 @@
 inherit STD_DAEMON;
 inherit EXT_HTTP;
 
+// Keys whose values never reach a log line. See redact_for_log().
+#define HTTP_LOG_REDACTED_KEYS "authorization|cookie|token|secret|password|api-?key"
+
 // Prototypes
 varargs private nomask void http_connect(mapping request);
 private nomask void process_redirect(int fd, mapping server);
@@ -54,19 +68,21 @@ private nomask void socket_resolve(string host, string addr, int key);
 private nomask void settle_request(mapping server);
 private nomask void abort_request(int id, string reason);
 private async mapping bounded_request(promise p, float seconds, int id, string url);
+private nomask mixed redact_for_log(mixed value);
 
 // Variables
 private nosave mapping servers = ([ ]);
 private nosave mapping resolve_keys = ([ ]);
 private nosave mapping promises = ([ ]);
 private nosave int max_redirects = 5;
-private nosave float request_timeout = 30.0;
+private nosave float request_timeout;
 private nosave mapping default_headers;
 private nosave int request_serial;
 
 void mudlib_setup() {
   set_log_level(0);
   set_log_prefix("(HTTP CLIENT)");
+  request_timeout = mud_config("HTTP_REQUEST_TIMEOUT");
   default_headers = ([
     "User-Agent" : "FluffOS",
     "Connection" : "close",
@@ -116,7 +132,8 @@ varargs nomask promise<mapping> http_request(string url, string method, mapping 
   promise p = promise_create();
   float now = time_frac();
 
-  _log(2, "Url: %s, Method: %s, Headers: %O, Body: %s", url, method, headers, body);
+  if(query_log_level() >= 2)
+    _log(2, "Url: %s, Method: %s, Headers: %O, Body: %s", url, method, redact_for_log(headers), body);
 
   assert_arg(stringp(url), 1, "Invalid URL specified.");
   assert_arg(stringp(method), 2, "Invalid method specified.");
@@ -277,7 +294,9 @@ varargs private nomask void http_connect(mapping request) {
   secure = get_option("tls") || request["secure"];
 
   _log(2, "Connecting to %s", host);
-  _log(4, "Request before creating socket: %O", request);
+
+  if(query_log_level() >= 4)
+    _log(4, "Request before creating socket: %O", redact_for_log(request));
 
   fd = socket_create(secure ? STREAM_TLS_BINARY : STREAM_BINARY, "socket_read", "socket_closed");
 
@@ -308,7 +327,8 @@ varargs private nomask void http_connect(mapping request) {
     "redirects" : request["redirects"] || 0,
   ]);
 
-  _log(4, "Server after creating socket and options: %O", server);
+  if(query_log_level() >= 4)
+    _log(4, "Server after creating socket and options: %O", redact_for_log(server));
 
   servers[fd] = server;
 
@@ -341,7 +361,9 @@ nomask void socket_resolve(string host, string addr, int key) {
   map_delete(resolve_keys, key);
 
   server = servers[fd];
-  _log(4, "Server: %O", server);
+
+  if(query_log_level() >= 4)
+    _log(4, "Server: %O", redact_for_log(server));
 
   if(!server)
     return;
@@ -450,6 +472,18 @@ nomask void shutdown_socket(int fd) {
 
   cache_file = server["cache"];
   fs = stringp(cache_file) ? file_size(cache_file) : -1;
+
+  // A connection that ends before a status line and a header block have both
+  // arrived has produced no response, whatever the cache does or does not
+  // hold. Without this it would settle as a completed, empty response.
+  if(server["state"] != HTTP_STATE_ERROR &&
+     (!mapp(server["response"]) ||
+      !mapp(server["response"]["status"]) ||
+      !mapp(server["response"]["headers"]))) {
+    server["state"] = HTTP_STATE_ERROR;
+    server["error"] = "Connection closed before a response was received.";
+  }
+
   if(fs == -1) {
     _log(2, "Cache file does not exist: %s", cache_file);
     server["response"] = server["response"] || ([]);
@@ -473,6 +507,11 @@ nomask void shutdown_socket(int fd) {
       _log(0, "Unable to process response: %O", err);
     }
   }
+
+  // process_response() removes the cache file on the paths it finishes. An
+  // empty file, and one that a failed read or decode left behind, go here.
+  if(stringp(cache_file) && file_size(cache_file) != -1)
+    catch(rm(cache_file));
 
   now = time_frac();
   started = server["request"]["start_time"];
@@ -541,7 +580,9 @@ nomask void socket_read(int fd, buffer incoming) {
   server["received_total"] += sizeof(incoming);
   // Process headers if not done yet
   server["response"] = server["response"] || ([]);
-  _log(4, "Server[response]: %O", server["response"]);
+
+  if(query_log_level() >= 4)
+    _log(4, "Server[response]: %O", redact_for_log(server["response"]));
 
   _log(3, "Starting to process status");
   if(sizeof(buf) && !server["response"]["status"]) {
@@ -632,6 +673,11 @@ protected nomask void socket_ready(int fd) {
   if(!server)
     return;
 
+  // The driver calls this again once it has flushed a request the socket
+  // would not take in one write. That request is already on its way.
+  if(server["sent"])
+    return;
+
   server["state"] = HTTP_STATE_READY;
   servers[fd] = server;
 
@@ -645,15 +691,30 @@ protected nomask void socket_ready(int fd) {
   call_if(this_object(), "http_handle_sending", server);
 
   _log(2, "Sending request");
-  _log(3, "Request: %O", server["request"]);
+
+  if(query_log_level() >= 3)
+    _log(3, "Request: %O", redact_for_log(server["request"]));
+
   result = send_http_request(fd, server);
   if(stringp(result)) {
     _log(2, "Failed to send request: %s", result);
+
+    // A hard write failure closes the socket inside socket_write(), and the
+    // close callback has then already shut this connection down and settled
+    // its promise.
+    if(servers[fd] != server)
+      return;
+
     server["state"] = HTTP_STATE_ERROR;
+    server["error"] = result;
     servers[fd] = server;
     shutdown_socket(fd);
+
     return;
   }
+
+  server["sent"] = 1;
+  servers[fd] = server;
 }
 
 /**
@@ -868,6 +929,9 @@ private nomask void process_redirect(int fd, mapping server) {
 /**
  * Serialises and writes an HTTP/1.1 request to a connected socket.
  *
+ * A failure is reported to the caller and nothing is torn down here, so the
+ * connection is shut down exactly once, by socket_ready().
+ *
  * @param {int} fd - The connected socket descriptor.
  * @param {mapping} server - The connection and request state.
  * @returns {int | string} The socket result code, or an error message.
@@ -914,32 +978,23 @@ private nomask mixed send_http_request(int fd, mapping server) {
   if(body) {
     request += "Content-Length: " + sizeof(to_binary(body)) + "\r\n";
     if(headers["Content-Type"]) {
-      string content_type = headers["Content-Type"];
-      string *matches, type, subtype, charset;
+      mixed content_type = headers["Content-Type"];
 
-      matches = pcre_extract(
-        content_type,
-        "(\\w+)/([-\\w]+)(?:\\s*;\\s*charset=(\\S+))?"
-      );
+      if(!stringp(content_type) ||
+         !pcre_match(content_type, "^\\s*[^\\s/;,]+/[^\\s/;,]+\\s*(;|$)")) {
+        string problem = sprintf("Failed to parse Content-Type header: %O", content_type);
 
-      switch(sizeof(matches)) {
-        case 2:
-          type = matches[0];
-          subtype = matches[1];
-          charset = "utf-8";
-          break;
-        case 3:
-          type = matches[0];
-          subtype = matches[1];
-          charset = matches[2] || "utf-8";
-          break;
-        default:
-          _log(2, "Failed to parse Content-Type header: %s", content_type);
-          shutdown_socket(fd);
-          return "Failed to parse Content-Type header: " + content_type;
+        _log(2, "%s", problem);
+
+        return problem;
       }
 
-      request += sprintf("Content-Type: %s/%s; charset=%s\r\n", type, subtype, charset);
+      // The media type goes out as the caller wrote it, parameters included.
+      // Only a missing charset is supplied.
+      if(!pcre_match(content_type, "(?i);\\s*charset\\s*="))
+        content_type += "; charset=utf-8";
+
+      request += "Content-Type: " + content_type + "\r\n";
     }
   }
 
@@ -950,15 +1005,48 @@ private nomask mixed send_http_request(int fd, mapping server) {
 
   result = socket_write(fd, request);
 
-  if(result != EESUCCESS) {
+  // EECALLBACK is not a failure: the driver has queued what the socket would
+  // not take at once and sends the rest itself.
+  if(result != EESUCCESS && result != EECALLBACK) {
     _log(3, "Failed to send request: %s", socket_error(result));
-    shutdown_socket(fd);
+
     return "Failed to send request: " + socket_error(result);
   }
 
-  _log(3, "Request sent: %s", identify(request));
+  // The headers were logged, redacted, by socket_ready(). The serialised
+  // request carries them in the clear, so it is not echoed here.
+  if(query_log_level() >= 3)
+    _log(3, "Request sent: %s %s (%d bytes)", method, path, sizeof(to_binary(request)));
 
   return result;
+}
+
+/**
+ * Copies a value for logging with credentials blanked out.
+ *
+ * Mappings are walked to any depth, and the value under a key that names a
+ * credential -- an Authorization or Cookie header, an API key, a token -- is
+ * replaced. Everything else is returned as it is.
+ *
+ * @param {mixed} value - The request, connection state, or headers to log.
+ * @returns {mixed} A redacted copy of a mapping, or the value itself.
+ */
+private nomask mixed redact_for_log(mixed value) {
+  mapping redacted;
+
+  if(!mapp(value))
+    return value;
+
+  redacted = ([]);
+
+  foreach(mixed key, mixed entry in value) {
+    if(stringp(key) && pcre_match(lower_case(key), HTTP_LOG_REDACTED_KEYS))
+      redacted[key] = "<redacted>";
+    else
+      redacted[key] = redact_for_log(entry);
+  }
+
+  return redacted;
 }
 
 /**
@@ -986,7 +1074,8 @@ public nomask int query_max_redirects() {
  *
  * The timeout covers the whole request, redirects included, not each hop.
  * Zero or less disables it, leaving a request to run until the peer or the
- * network ends it.
+ * network ends it. The default is the HTTP_REQUEST_TIMEOUT config key; a
+ * call from setup() overrides it for this client.
  *
  * @param {float} seconds - The timeout in seconds.
  * @returns {float} The configured timeout.

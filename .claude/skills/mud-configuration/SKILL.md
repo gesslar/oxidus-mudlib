@@ -68,6 +68,7 @@ All keys live in the top-level mapping of the LPML files. Keys are uppercase by 
 - `LOG_CATCH`, `LOG_RUNTIME` — log paths
 - `TMP_DIR` — temporary file directory
 - `DB_PATH`, `DB_SCHEMA_PATH`, `DB_SUFFIX`, `DB_TABLE_SUFFIX`, `DB_CHUNK_SIZE` — database settings
+- `HTTP_REQUEST_TIMEOUT`, `WEBSOCKET_CONNECT_TIMEOUT` — seconds before an HTTP request or a WebSocket connection attempt is abandoned
 - `OBJECT_DATA_DIR` — persistent object data directory
 - `STORAGE_DATA_DIR` — storage container data directory
 

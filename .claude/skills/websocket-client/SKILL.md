@@ -119,7 +119,7 @@ All outgoing frames are masked (as required by RFC 6455 for clients).
 
 ```lpc
 protected nomask void send_ping()              // Send a ping frame
-protected nomask void send_pong(string payload) // Send a pong frame (auto-called on ping receipt)
+protected nomask void send_pong(mixed payload) // Send a pong frame (auto-called on ping receipt)
 ```
 
 ### Closing
@@ -136,6 +136,21 @@ Sends a close frame and shuts down. Both parameters are optional:
 websocket_close();                                    // Normal close
 websocket_close(WS_CLOSE_GOING_AWAY, "Shutting down"); // Going away
 ```
+
+### Connect timeout
+
+```lpc
+public nomask float set_connect_timeout(float seconds)
+public nomask float query_connect_timeout()
+```
+
+A connection attempt that has not reached the connected state in time is
+abandoned: `websocket_handle_connect_timeout()` is called, then the socket is
+shut down, so a later `websocket_connect()` is accepted. The timeout covers
+hostname lookup, the TCP and TLS connection, and the upgrade handshake. The
+default comes from the `WEBSOCKET_CONNECT_TIMEOUT` config key; call
+`set_connect_timeout()` from `setup()` to override it for one client. Zero or
+less disables it.
 
 ### Shutdown
 
@@ -156,6 +171,7 @@ Implement any of these in your daemon:
 | `websocket_handle_connection_error(int result)` | TCP connection failed |
 | `websocket_handle_handshake_sent()` | HTTP upgrade request sent |
 | `websocket_handle_handshake_failed(string reason)` | Handshake validation failed |
+| `websocket_handle_connect_timeout(float seconds)` | Attempt outlived the connect timeout; shutdown follows |
 | `websocket_handle_connected()` | **WebSocket established — ready to send/receive** |
 | `websocket_handle_text_frame(mixed payload)` | Text frame received (payload is auto-parsed) |
 | `websocket_handle_binary_frame(mapping frame_info)` | Binary frame received |

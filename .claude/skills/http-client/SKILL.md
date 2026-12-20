@@ -203,7 +203,7 @@ set_option("cache", "/tmp/http/");   // Response cache directory (default)
 set_option("deflate", 1);            // Enable deflate compression (Accept-Encoding: deflate)
 set_option("tls", 1);               // Force TLS for all connections
 set_max_redirects(10);               // Max redirect follows (default: 5)
-set_request_timeout(15.0);           // Request deadline in seconds (default: 30.0)
+set_request_timeout(15.0);           // Request deadline in seconds (default: HTTP_REQUEST_TIMEOUT)
 set_log_level(2);                    // Logging verbosity (0=minimal, 4=verbose)
 set_log_prefix("(MY CLIENT)");       // Log line prefix
 ```
@@ -212,8 +212,10 @@ set_log_prefix("(MY CLIENT)");       // Log line prefix
 
 Every request is raced against a deadline, `promise_race()`-style: whichever
 settles first — the response or the timeout — is what the caller gets. The
-default is 30 seconds, covering the **whole** request including any redirects
-it follows, not each hop. `set_request_timeout(0.0)` disables it, leaving a
+default comes from the `HTTP_REQUEST_TIMEOUT` config key, and a
+`set_request_timeout()` call from `setup()` overrides it for one client. It
+covers the **whole** request including any redirects it follows, not each
+hop. `set_request_timeout(0.0)` disables it, leaving a
 request to run until the peer or the network ends it.
 
 When the deadline wins, two separate things happen, and the distinction

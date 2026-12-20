@@ -5,13 +5,16 @@
  * in the mud's GitHub repository.
  *
  * @created 2024-07-07 - Gesslar
- * @last_modified 2026-08-29 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-07-07 - Gesslar - Created
  * 2026-07-25 - Gesslar - Some tidying and correction.
  * 2026-08-29 - Gesslar - Awaited the API response instead of correlating it
  *                        through the shutdown hook.
+ * 2026-12-19 - Gesslar - The backlog loop keeps rescheduling itself; the
+ *                        pending retry processes the last file and no longer
+ *                        starts a second chain on a missing one.
  */
 
 #include <daemons.h>
@@ -211,7 +214,9 @@ private nomask void process_backlog() {
 
   process_next(files);
 
-  if(scheduled && find_call_out(scheduled) <= 0)
+  // One timer at a time. find_call_out() gives -1 for a handle that has
+  // fired, which is the state this runs in when the timer called it.
+  if(scheduled && find_call_out(scheduled) != -1)
     return;
 
   scheduled = call_out(process_backlog, 60);
@@ -235,11 +240,13 @@ private nomask void process_next(string *files) {
   string file = shift(ref files);
   _log(2, "Processing file %O", file);
 
+  // shift() has already taken this file off the list, so whatever is left
+  // is still to do, down to a single file.
   if(!file_exists(file)) {
-    if(sizeof(files) > 1)
+    if(sizeof(files))
       schedule_next(files);
-    else
-      return;
+
+    return;
   }
 
   mapping request;
@@ -247,7 +254,7 @@ private nomask void process_next(string *files) {
   if(err) {
     _log(2, "Error reading request file %s: %O", file, err);
 
-    if(sizeof(files) > 1)
+    if(sizeof(files))
       schedule_next(files);
 
     return;
@@ -256,7 +263,7 @@ private nomask void process_next(string *files) {
   if(!mapp(request)) {
     _log(2, "Invalid request in %s", file);
 
-    if(sizeof(files) > 1)
+    if(sizeof(files))
       schedule_next(files);
 
     return;
@@ -297,7 +304,7 @@ private nomask void process_next(string *files) {
   } else {
     rm(file);
 
-    if(sizeof(files) > 1)
+    if(sizeof(files))
       schedule_next(files);
 
     _log(2, "Request resubmitted for %s", file);

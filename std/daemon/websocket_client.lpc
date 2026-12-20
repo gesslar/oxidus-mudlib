@@ -6,11 +6,26 @@
  * upgrade to a WebSocket connection to then send/receive
  * messages.
  *
+ * A connection attempt is abandoned once it outlives the connect timeout,
+ * which defaults to the WEBSOCKET_CONNECT_TIMEOUT config key and is
+ * overridden for one client by set_connect_timeout(). The
+ * `websocket_handle_connect_timeout` hook is called before the shutdown.
+ *
  * @created 2024-07-05 - Gesslar
- * @last_modified 2024-07-05 - Gesslar
+ * @last_modified 2026-12-19 - Gesslar
  *
  * @history
  * 2024-07-05 - Gesslar - Created
+ * 2026-12-19 - Gesslar - Added the connect timeout and its hook; a closed
+ *                        socket now shuts the client down so it can
+ *                        reconnect; frames arriving with the handshake
+ *                        response are processed; the handshake request is no
+ *                        longer built as a format string; ping payloads and
+ *                        binary frames go out as the bytes given; the Upgrade
+ *                        header is compared without regard to case; frame hex
+ *                        dumps are built only when the log level prints them;
+ *                        a lookup's answer is matched to the attempt that
+ *                        asked for it.
  */
 
 #include <daemons.h>
@@ -24,6 +39,11 @@ inherit EXT_HTTP;
 // Functions
 protected nomask string random_string(int length);
 protected nomask mapping websocket_connect(string url);
+protected nomask void shutdown_websocket();
+private async int bounded_connect(promise p, float seconds);
+private nomask void settle_connecting(int connected);
+public nomask float set_connect_timeout(float seconds);
+public nomask float query_connect_timeout();
 
 private nomask void process_handshake(buffer buf);
 private nomask int is_message_complete(buffer buf);
@@ -36,7 +56,7 @@ private string unformat_frame(buffer message);
 private nomask varargs buffer format_frame(int opcode, mixed args...);
 
 protected nomask varargs int websocket_message(int frame_opcode, mixed args...);
-protected nomask void send_pong(string payload);
+protected nomask void send_pong(mixed payload);
 protected nomask void send_ping();
 
 void shutdown();
@@ -45,10 +65,13 @@ void shutdown_force();
 // Variables
 protected nosave nomask mapping server;
 private nosave nomask string *subprotocols, *charset;
+private nosave float connect_timeout;
+private nosave promise connecting;
 
 void mudlib_setup() {
     set_log_level(0);
     subprotocols = ({ });
+    connect_timeout = mud_config("WEBSOCKET_CONNECT_TIMEOUT");
 
     charset = explode(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcde"
@@ -59,7 +82,12 @@ void mudlib_setup() {
 /**
  * Initiates a WebSocket connection to the specified URL.
  *
+ * An attempt that has not reached the connected state within the configured
+ * timeout is abandoned and its socket torn down. See set_connect_timeout().
+ *
  * @param {string} url - The URL to connect to.
+ * @returns {mapping} A "status" of "success" with the socket's "fd", or a
+ *                    "status" of "error" with the "error" text.
  */
 protected nomask mapping websocket_connect(string url) {
     string handshake_key;
@@ -142,6 +170,15 @@ protected nomask mapping websocket_connect(string url) {
 
     _log(3, "Server: %O", server);
 
+    if(connect_timeout > 0.0) {
+        connecting = promise_create();
+
+        // Nothing awaits the watch. If this object is destructed while an
+        // attempt is pending, the driver rejects the suspended body, and
+        // handing it to a combinator marks that rejection observed.
+        promise_all_settled(({ bounded_connect(connecting, connect_timeout) }));
+    }
+
     return ([
         "status" : "success",
         "fd" : fd,
@@ -151,15 +188,21 @@ protected nomask mapping websocket_connect(string url) {
 /**
  * Handles the resolution of the WebSocket host.
  *
+ * A lookup always reports, however late, so its key is checked against the
+ * attempt in progress. An attempt that was shut down while its lookup was
+ * still out may have been replaced by another, and the old lookup's answer
+ * is not that attempt's to act on.
+ *
  * @param {string} host - The host that was resolved.
  * @param {string} addr - The resolved address.
+ * @param {int} key - The resolver request key.
  */
-protected nomask void websocket_resolved(string host, string addr) {
+protected nomask void websocket_resolved(string host, string addr, int key) {
     int fd, result;
 
     _log(2, "Resolving WebSocket host: %s", host);
 
-    if(!server)
+    if(!server || nullp(server["key"]) || server["key"] != key)
         return;
 
     fd = server["fd"];
@@ -245,15 +288,15 @@ public nomask void websocket_ready(int fd) {
     sec_websocket_key = base64_encode(to_binary(raw_key));
     _log(2, "Sec-WebSocket-Key Sent to %s: %s", sec_websocket_key, server["request"]["host"]);
 
-    out = sprintf(
-        "GET "+server["request"]["path"]+" HTTP/1.1\r\n"
-        "Host: "+server["request"]["host"]+"\r\n"
+    // Concatenated, never formatted: the path is caller data, and a `%` in
+    // it (any percent-escape) is not a format specifier.
+    out =
+        "GET " + server["request"]["path"] + " HTTP/1.1\r\n"
+        "Host: " + server["request"]["host"] + "\r\n"
         "Upgrade: websocket\r\n"
         "Connection: Upgrade\r\n"
-        "Sec-WebSocket-Key: %s\r\n"
-        "Sec-WebSocket-Version: 13\r\n",
-        sec_websocket_key
-    );
+        "Sec-WebSocket-Key: " + sec_websocket_key + "\r\n"
+        "Sec-WebSocket-Version: 13\r\n";
 
     if(sizeof(server["subprotocols"])) {
         subs = implode(server["subprotocols"], ", ");
@@ -296,7 +339,70 @@ protected nomask void websocket_closed(int fd) {
 
     call_if(this_object(), "websocket_handle_closed");
 
-    websocket_close();
+    // The peer is gone, so there is nobody to read a close frame. Writing
+    // one can still succeed against a half-closed socket, which would leave
+    // this client holding a connection that no longer exists.
+    shutdown_websocket();
+}
+
+/**
+ * Waits for a connection attempt under its timeout and tears down an attempt
+ * that outlived it.
+ *
+ * Nothing else ends an attempt that stalls: the driver gives no close
+ * callback when a TLS handshake fails, and a peer that accepts the socket
+ * and never answers the upgrade request produces no event at all. Until
+ * `server` is cleared, every later websocket_connect() is refused.
+ *
+ * with_deadline() only stops the waiting. Closing the socket is this
+ * daemon's business, so it happens here on the timeout branch, after the
+ * `websocket_handle_connect_timeout` hook has been told.
+ *
+ * @param {promise} p - The attempt's promise, settled by settle_connecting().
+ * @param {float} seconds - The configured connect timeout.
+ * @returns {int} 1 if the attempt timed out, 0 otherwise.
+ */
+private async int bounded_connect(promise p, float seconds) {
+    mixed err = acatch(await with_deadline(p, seconds));
+
+    // A later attempt owns `connecting` by now if this one was shut down
+    // and replaced in the same breath as the ceiling.
+    if(err != ASYNC_ERR_TIMEOUT || connecting != p || !server)
+        return 0;
+
+    mapping attempt = server;
+
+    connecting = null;
+
+    _log(1, "Connection to %s timed out after %g seconds", server["request"]["host"], seconds);
+
+    server["state"] = WS_STATE_ERROR;
+    server["error"] = `Connection timed out after ${seconds} seconds.`;
+
+    call_if(this_object(), "websocket_handle_connect_timeout", seconds);
+
+    // The hook may have shut this attempt down itself, or started another.
+    if(server == attempt)
+        shutdown_websocket();
+
+    return 1;
+}
+
+/**
+ * Settles the pending connection attempt, which retires its timeout.
+ *
+ * @param {int} connected - 1 if the handshake completed, 0 if the attempt
+ *                          ended any other way.
+ */
+private nomask void settle_connecting(int connected) {
+    promise p = connecting;
+
+    if(!promisep(p))
+        return;
+
+    connecting = null;
+
+    promise_resolve(p, connected);
 }
 
 /**
@@ -311,6 +417,8 @@ protected nomask void shutdown_websocket() {
 
     if(!server)
     return;
+
+    settle_connecting(0);
 
     fd = server["fd"];
 
@@ -418,8 +526,19 @@ public nomask void websocket_read(int _fd, buffer incoming) {
     }
 
     if(server["state"] == WS_STATE_HANDSHAKE) {
+        // The handshake cannot be judged until the status line and the
+        // header block have both arrived. Anything after a lone status
+        // line has been consumed as headers or buffered above.
+        if(!mapp(server["response"]["status"]) || !mapp(server["response"]["headers"]))
+            return;
+
         process_handshake(buf);
-        return;
+
+        // A failed handshake tears the connection down. On success, the
+        // bytes that arrived behind the header block are the first frames,
+        // and are processed below like any others.
+        if(!server || server["state"] != WS_STATE_CONNECTED)
+            return;
     }
 
     if(server["state"] == WS_STATE_CONNECTED) {
@@ -501,7 +620,8 @@ private nomask void process_handshake(buffer _buf) {
     }
 
     if(response["status"]["code"] != 101 ||
-        response["headers"]["upgrade"] != "websocket" ||
+        !stringp(response["headers"]["upgrade"]) ||
+        lower_case(response["headers"]["upgrade"]) != "websocket" ||
         (member_array("Upgrade", response["headers"]["connection"]) == -1 &&
          member_array("upgrade", response["headers"]["connection"]) == -1) ||
         accept != expected) {
@@ -515,6 +635,8 @@ private nomask void process_handshake(buffer _buf) {
     _log(2, "Handshake validated");
 
     server["state"] = WS_STATE_CONNECTED;
+
+    settle_connecting(1);
 
     _log(1, "Connected to %s", server["request"]["host"]);
 
@@ -756,7 +878,7 @@ private nomask void process_close_frame(mapping frame_info) {
  */
 private nomask void process_ping_frame(mapping frame_info) {
     _log(2, "Received ping frame");
-    send_pong(to_string(frame_info["payload"]));
+    send_pong(frame_info["payload"]);
 
     call_if(this_object(), "websocket_handle_ping_frame", frame_info);
 }
@@ -846,7 +968,10 @@ private nomask varargs buffer format_frame(int opcode, mixed args...) {
         case WS_BINARY_FRAME:
         case WS_PING_FRAME:
         case WS_PONG_FRAME:
-            payload = to_binary(args[0]); // Convert string to buffer
+            // A buffer goes out as the bytes it holds. Decoding one to a
+            // string and encoding it again rewrites every sequence that is
+            // not valid UTF-8.
+            payload = bufferp(args[0]) ? args[0] : to_binary(args[0]);
             break;
         default:
             _log(3, "Unsupported frame opcode: %d", opcode);
@@ -892,10 +1017,15 @@ private nomask varargs buffer format_frame(int opcode, mixed args...) {
 
     // Detailed logging
     _log(2, "Payload length: %d", len);
-    _log(3, "Masking key: %O", binary_to_hex(mask));
-    _log(3, "Payload before masking: %O", binary_to_hex(payload));
-    _log(3, "Masked payload: %O", binary_to_hex(masked_payload));
-    _log(3, "Final frame: %O", binary_to_hex(frame));
+
+    // _log() evaluates its arguments whatever the log level, and a hex dump
+    // is five characters to the byte. They are built only when they print.
+    if(query_log_level() >= 3) {
+        _log(3, "Masking key: %O", binary_to_hex(mask));
+        _log(3, "Payload before masking: %O", binary_to_hex(payload));
+        _log(3, "Masked payload: %O", binary_to_hex(masked_payload));
+        _log(3, "Final frame: %O", binary_to_hex(frame));
+    }
 
     return frame;
 }
@@ -982,7 +1112,6 @@ protected nomask varargs int websocket_message(int frame_opcode, mixed args...) 
     buffer frame;
     int result;
     int written;
-    string unformatted_frame;
     int fd;
 
     if(!server)
@@ -1010,10 +1139,11 @@ protected nomask varargs int websocket_message(int frame_opcode, mixed args...) 
     result = socket_write(fd, frame);
 
     _log(3, "Frame type: %d, Message: %O", frame_opcode, args);
-    _log(3, "Binary frame: %O", binary_to_hex(frame));
 
-    unformatted_frame = unformat_frame(frame);
-    _log(3, "Unformatted frame: %s", unformatted_frame);
+    if(query_log_level() >= 3) {
+        _log(3, "Binary frame: %O", binary_to_hex(frame));
+        _log(3, "Unformatted frame: %s", unformat_frame(frame));
+    }
 
     if(result != EESUCCESS) {
         _log(2, "Failed to send message: %s", socket_error(result));
@@ -1054,9 +1184,11 @@ protected nomask void send_ping() {
 /**
  * Sends a pong frame to the WebSocket server.
  *
- * @param {string} payload - The payload for the pong frame.
+ * @param {string | buffer} payload - The payload for the pong frame. A
+ *                                    ping's payload is echoed as the buffer
+ *                                    it arrived in.
  */
-protected nomask void send_pong(string payload) {
+protected nomask void send_pong(mixed payload) {
     int result;
 
     _log(2, "Sending pong frame");
@@ -1136,6 +1268,33 @@ protected nomask string random_string(int length) {
     while(length--)
         result += element_of(charset);
     return result;
+}
+
+/**
+ * Sets how long a connection attempt may take before it is abandoned.
+ *
+ * The timeout covers the whole attempt: hostname lookup, the TCP and TLS
+ * connection, and the upgrade handshake. Zero or less disables it. It applies
+ * to attempts started after it is set. The default is the
+ * WEBSOCKET_CONNECT_TIMEOUT config key; a call from setup() overrides it for
+ * this client.
+ *
+ * @param {float} seconds - The timeout in seconds.
+ * @returns {float} The configured timeout.
+ */
+public nomask float set_connect_timeout(float seconds) {
+    connect_timeout = seconds;
+
+    return connect_timeout;
+}
+
+/**
+ * Queries how long a connection attempt may take before it is abandoned.
+ *
+ * @returns {float} The configured timeout in seconds, or 0.0 when disabled.
+ */
+public nomask float query_connect_timeout() {
+    return connect_timeout;
 }
 
 void mudlib_unsetup() {
