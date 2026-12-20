@@ -27,6 +27,7 @@
 #include "/adm/simul_efun/promise.lpc"
 #include "/adm/simul_efun/prompt.lpc"
 #include "/adm/simul_efun/random.lpc"
+#include "/adm/simul_efun/regex.lpc"
 #include "/adm/simul_efun/save.lpc"
 #include "/adm/simul_efun/security.lpc"
 #include "/adm/simul_efun/seq.lpc"
