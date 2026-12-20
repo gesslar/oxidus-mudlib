@@ -29,13 +29,13 @@
     str   (string)
           The debug message.
 
-    args  (mixed, optional)
+    args  (...mixed)
           Optional arguments to format the message.
 
     str   (string)
           The debug message.
 
-    args  (mixed, optional)
+    args  (...mixed)
           Optional arguments to format the message.
 
 ### RETURN VALUES
