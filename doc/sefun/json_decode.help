@@ -5,21 +5,29 @@
 ---
 ### NAME
 
-    json_decode() - Deserializes a JSON string into an LPC value.
+    json_decode() - Deserializes JSON text into an LPC value.
 
 ### SYNOPSIS
 
-    mixed json_decode( string text );
+    mixed json_decode( mixed text );
 
 ### DESCRIPTION
 
-    Deserializes a JSON string into an LPC value.
+    Deserializes JSON text into an LPC value.
+
+    Objects become mappings, arrays become arrays, true and false become 1
+    and 0, and null becomes undefined. A buffer is parsed directly as UTF-8
+    bytes, skipping the string conversion.
 
 ### PARAMETERS
 
-    text  (string)
-          The JSON string to deserialize.
+    text  (string | buffer)
+          The JSON text to deserialize.
 
 ### RETURN VALUES
 
-    (mixed) The deserialized LPC value.
+    (mixed) The deserialized LPC value, or 0 when no text is given.
+
+### ERRORS
+
+    If the text is not valid JSON.

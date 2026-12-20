@@ -580,7 +580,17 @@ private mixed json_decode_parse(mixed *parse) {
   return out;
 }
 
-// Accept string or buffer - a buffer is parsed directly as UTF-8 bytes
+/**
+ * Deserializes JSON text into an LPC value.
+ *
+ * Objects become mappings, arrays become arrays, true and false become 1
+ * and 0, and null becomes undefined. A buffer is parsed directly as UTF-8
+ * bytes, skipping the string conversion.
+ *
+ * @param {string | buffer} text - The JSON text to deserialize.
+ * @returns {mixed} The deserialized LPC value, or 0 when no text is given.
+ * @errors If the text is not valid JSON.
+ */
 mixed json_decode(mixed text) {
   mixed *parse;
   buffer buf;
@@ -708,6 +718,18 @@ private string json_encode_string(string value) {
   return string_decode(result, "utf-8");
 }
 
+/**
+ * Serializes an LPC value into a JSON string.
+ *
+ * Mappings become objects, keeping only their string keys. Undefined,
+ * infinite and NaN values, values JSON cannot represent, and circular
+ * references all encode as null.
+ *
+ * @param {mixed} value - The LPC value to serialize.
+ * @param {mixed*} [pointers] - An optional array of pointers to handle
+ *   circular references.
+ * @returns {string} The JSON string representation of the LPC value.
+ */
 varargs string json_encode(mixed value, mixed *pointers) {
   if (undefinedp(value))
     return "null";
