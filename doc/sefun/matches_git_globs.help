@@ -1,0 +1,49 @@
+---
+{
+  title: "matches_git_globs"
+}
+---
+### NAME
+
+    matches_git_globs() - Checks whether a path is excluded by a list of
+    .gitignore lines, the way git decides whether a path is ignored.
+
+### SYNOPSIS
+
+    public int matches_git_globs( string path, string *globs );
+
+### DESCRIPTION
+
+    Checks whether a path is excluded by a list of .gitignore lines, the way
+    git decides whether a path is ignored.
+
+    Each line is a pattern as {@link matches_git_glob} reads it, with the
+    line syntax of a .gitignore file on top:
+
+    - A line that starts with `!` takes back what it matches. Write `\!` for
+    a name that starts with a literal `!`. - A line that starts with `#` is
+    a comment. Write `\#` for a literal `#`. - Trailing spaces are dropped
+    unless a backslash escapes them.
+
+    The last line that matches a path decides. A path under an excluded
+    directory stays excluded whatever later lines say, so to take back part
+    of a directory, exclude its contents and not the directory itself.
+
+### PARAMETERS
+
+    path   (string)
+           The path to check, where a trailing slash marks a directory
+
+    globs  (string*)
+           The lines, in order
+
+### RETURN VALUES
+
+    (int) 1 if the path is excluded, otherwise 0
+
+### EXAMPLE
+
+    {{di1}}string *globs = ({ "/data/*", "!/data/users/" });
+
+    matches_git_globs("/data/notes.txt", globs); // 1
+    matches_git_globs("/data/users/g/gesslar/waypoints.txt", globs); // 0{{di0}}
